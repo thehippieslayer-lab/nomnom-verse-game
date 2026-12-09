@@ -27,7 +27,7 @@ import { heartsLeft } from "@/engine/engine";
 import { logTail } from "@/engine/view";
 import type { GameState } from "@/engine/types";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CardPopover } from "./CardPopover";
+import { CardPopover, LiveInfo } from "./CardPopover";
 import { GeneStrip } from "./GeneStrip";
 import { genes as genesOf, stat } from "@/engine/stats";
 import { Arrows, placeOf } from "./Arrows";
@@ -56,8 +56,8 @@ import { whyNotTarget } from "@/engine/reach";
 import { movePointsLeft } from "@/engine/legal";
 
 
-/** A card slot's share of the board's width (Playmat: 75 of the mat's 903). */
-const CARD_SHARE = 75 / 903;
+/** A card slot's share of the board's width (Playmat: 75 of the mat's 963). */
+const CARD_SHARE = 75 / 963;
 /** How far the board zooms: 1 fits it whole. */
 /** The zoom steps (owner, 2026-12-09): the whole board, half (one side), a quarter, one Lane's Sector. */
 const ZOOM_STEPS = ["FULL", "HALF", "QUARTER", "LANE"] as const;
@@ -106,8 +106,8 @@ function cardOfKey(v: GameState, key: string): string | null {
   }
   return null;
 }
-/** The two mats together, width over height. */
-const MATS_RATIO = 0.845;
+/** The two mats together, width over height (the mat 963 wide since 2026-12-09; it was 0.845 at 903). */
+const MATS_RATIO = 0.901;
 
 const PHASES: { id: GameState["phase"]; label: string }[] = [
   { id: "start", label: "Start" },
@@ -216,6 +216,8 @@ export function Table({
   }, [state.winner]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selected, setSelected] = useState<string | null>(null);
   const [inspect, setInspect] = useState<string | null>(null);
+  // The card in play being read up close, if it is one: its live numbers show beside its face.
+  const [inspectInst, setInspectInst] = useState<string | null>(null);
   const [debug, setDebug] = useState(false);
   // The side panel's list: the play so far, the full log, or the AI's log (each of its decisions and why).
   const [logMode, setLogMode] = useState<"play" | "log" | "ai" | "genes">("play");
@@ -689,7 +691,10 @@ export function Table({
     }
     if (c === "look") {
       const id = cursor ? cardOfKey(view, cursor) : null;
-      if (id) setInspect(id);
+      if (id) {
+        setInspect(id);
+        setInspectInst(cursor?.startsWith("inst:") ? cursor.slice(5) : null);
+      }
       return;
     }
     // Hotkeys for the selected card (owner, 2026-12-09: "When a Card is selected add hotkeys for Move, Attack, and its
@@ -870,9 +875,12 @@ export function Table({
   // The side panel's card: whatever is pointed at, selected or opened now, else the last one; before any, the Sector
   // where the fighting is.
   const nowId = hover ?? (sel?.startsWith("inst:") ? view.inst.find((x) => x.id === sel.slice(5))?.cardId : sel?.startsWith("hand:") ? sel.slice(5) : undefined) ?? look?.cardId ?? null;
+  // ...and which card in play it is, for its live numbers (owner, 2026-12-09: card info and visibility).
+  const keyInst = (k: string | null | undefined) => (k?.startsWith("inst:") ? k.slice(5) : undefined);
+  const nowInst = (hover ? keyInst(cursor) : (keyInst(sel) ?? look?.instId)) ?? null;
   useEffect(() => {
-    if (nowId) setReadId(nowId);
-  }, [nowId]);
+    if (nowId) setRead({ id: nowId, inst: nowInst });
+  }, [nowId, nowInst]);
   const stageSectorId = place.sector ? (Object.values(CARD_BY_ID).find((c) => c.type === "sector" && c.name === place.sector)?.id ?? null) : null;
   // Where each card stood, for the next frame's KO animations; a Boss's attack, or a quake, shakes the board. Read once
   // per board change, not on every redraw: each read makes the browser lay the page out again.
@@ -937,7 +945,7 @@ export function Table({
     return () => window.removeEventListener("keydown", down);
   }, []);
   // The card the side panel shows: the last one pointed at, selected or opened.
-  const [readId, setReadId] = useState<string | null>(null);
+  const [read, setRead] = useState<{ id: string; inst: string | null } | null>(null);
   // A click anywhere else closes the menu.
   useEffect(() => {
     if (!menuOpen) return;
@@ -959,7 +967,7 @@ export function Table({
               <p className="nn-pixel nn-neon-acid !text-[9px]">{coach.title}</p>
               <span className="flex gap-1" aria-label={`${done.filter(Boolean).length} of ${done.length} done`}>
                 {done.map((d, k) => (
-                  <span key={k} className={`nn-pixel flex h-4 w-4 items-center justify-center !text-[7px] ${d ? "bg-[#8bd448] text-[#06120d]" : k === at ? "bg-[#f3973a] text-[#06120d]" : "bg-[#17203a] text-muted"}`}>
+                  <span key={k} className={`nn-pixel flex h-4 w-4 items-center justify-center !text-[9px] ${d ? "bg-[#8bd448] text-[#06120d]" : k === at ? "bg-[#f3973a] text-[#06120d]" : "bg-[#17203a] text-muted"}`}>
                     {d ? "✓" : k + 1}
                   </span>
                 ))}
@@ -1053,7 +1061,7 @@ export function Table({
           inPlay={view.inst.filter((i) => i.owner === HUMAN && (i.loc === "party" || i.loc === "nomster" || i.loc === "boss" || i.loc === "relic"))}
           hand={me.hand}
           heartsOf={(i) => heartsLeft(view, i)}
-          onRead={(id) => (setAllOpen(false), setInspect(id))}
+          onRead={(id) => (setAllOpen(false), setInspect(id), setInspectInst(null))}
           onClose={() => setAllOpen(false)}
         />
       )}
@@ -1104,7 +1112,7 @@ export function Table({
         {foeBoss && card(foeBoss.cardId).virtual !== "hidden" && <BossBar narrowHide inline name={card(foeBoss.cardId).name} left={heartsLeft(view, foeBoss)} max={stat(view, foeBoss, "hearts")} />}
         <div className="ml-auto flex items-center gap-1">
           {remote ? (
-            <span className={`nn-pixel px-1 !text-[8px] ${remote.opponentOnline ? "text-[#8bd448]" : "nn-blink text-[#ff5d8f]"}`} title="Is the other explorer connected?">
+            <span className={`nn-pixel px-1 !text-[9px] ${remote.opponentOnline ? "text-[#8bd448]" : "nn-blink text-[#ff5d8f]"}`} title="Is the other explorer connected?">
               {remote.opponentOnline ? "ONLINE" : "FOE AWAY"}
             </span>
           ) : (
@@ -1124,7 +1132,7 @@ export function Table({
                 {!hotseat && !remote && (
                   <label className="flex items-center justify-between gap-2">
                     <span>AI</span>
-                    <select value={level} onChange={(e) => chooseLevel(e.target.value as Level)} className="nn-pixel border-2 border-[#f3973a] bg-[#17203a] px-1 py-1 !text-[8px] text-[#f4ead2]" aria-label="AI level">
+                    <select value={level} onChange={(e) => chooseLevel(e.target.value as Level)} className="nn-pixel border-2 border-[#f3973a] bg-[#17203a] px-1 py-1 !text-[9px] text-[#f4ead2]" aria-label="AI level">
                       <option value="easy">EASY</option>
                       <option value="normal">NORMAL</option>
                       <option value="hard">HARD</option>
@@ -1158,7 +1166,7 @@ export function Table({
                   <span>{anim ? "on" : "off"}</span>
                 </button>
                 <label className="flex flex-col gap-1" title="How fast the touchpad and wheel scroll the board">
-                  <span className="flex justify-between">
+                  <span className="flex w-full justify-between">
                     <span>Board speed</span>
                     <span>{boardSpeed.toFixed(1)}×</span>
                   </span>
@@ -1215,7 +1223,7 @@ export function Table({
         {/* Wide screens (owner, 2026-12-04): the person's side beside the board, so the board can use the full height:
             their Boss and counts, moving on, and the hand as a readable list. */}
         <div className={`hidden min-h-0 flex-col gap-2 ${foldL ? "" : "lg:flex"}`}>
-          <button type="button" onClick={() => setFold("l", true)} className="nn-pixel self-end !text-[9px] text-muted hover:text-[#f3973a]" title="Fold this column away for a bigger board ([)">
+          <button type="button" onClick={() => setFold("l", true)} className="nn-pixel self-end rounded-[3px] bg-[#04060d]/85 px-2 py-1 !text-[9px] text-muted hover:text-[#ffe14d]" title="Fold this column away for a bigger board ([)">
             « FOLD
           </button>
           {myBoss && <BossBar name={card(myBoss.cardId).name} left={heartsLeft(view, myBoss)} max={stat(view, myBoss, "hearts")} />}
@@ -1288,7 +1296,7 @@ export function Table({
           {/* The stage: the region where the fighting is, named like an arcade level. */}
           {/* Beside the board where there is room (it would cover the far Boss on the mat); on a small screen the backdrop says it. */}
           <div className="nn-panel pointer-events-none absolute left-2 top-2 z-10 hidden max-w-[240px] px-3 py-1">
-            <p className="nn-pixel nn-neon-acid !text-[8px]">STAGE ▸ {REGION.get(place.region)!.name.toUpperCase()}</p>
+            <p className="nn-pixel nn-neon-acid !text-[9px]">STAGE ▸ {REGION.get(place.region)!.name.toUpperCase()}</p>
             {place.sector && <p className="text-[11px] leading-none text-muted">{place.sector}</p>}
           </div>
           {/* The lesson's coach on a small screen, over the board; on a wide one it heads the side panel instead, so it
@@ -1399,7 +1407,7 @@ export function Table({
           </button>
         )}
         <aside className={`nn-panel relative min-h-0 flex-col gap-2 overflow-hidden p-3 lg:static lg:z-auto ${foldR ? "" : "lg:flex"} ${panel ? "fixed inset-x-2 bottom-[clamp(170px,26dvh,190px)] top-16 z-40 flex" : "hidden"}`}>
-          <button type="button" onClick={() => setFold("r", true)} className="nn-pixel hidden self-start !text-[9px] text-muted hover:text-[#f3973a] lg:block" title="Fold this panel away for a bigger board (])">
+          <button type="button" onClick={() => setFold("r", true)} className="nn-pixel hidden self-start rounded-[3px] bg-[#04060d]/85 px-2 py-1 !text-[9px] text-muted hover:text-[#ffe14d] lg:block" title="Fold this panel away for a bigger board (])">
             FOLD »
           </button>
           {coach && <div className="hidden shrink-0 lg:block">{coachBox}</div>}
@@ -1408,19 +1416,20 @@ export function Table({
               2026-12-05: "this area can be better used"); before any, the Sector where the fighting is. A Sector reads
               turned the right way. Tap it to read it up close. */}
           {(() => {
-            const id = readId ?? stageSectorId;
+            const id = read?.id ?? stageSectorId;
             const c = id ? CARD_BY_ID[id] : undefined;
+            const live = read?.inst && read.id === id ? view.inst.find((x) => x.id === read.inst) : undefined;
             if (!c?.art || c.virtual === "hidden") return null;
             const sector = c.type === "sector";
             return (
-              <div className="hidden shrink-0 flex-col items-center gap-1 lg:flex">
-                <button type="button" onClick={() => setInspect(id!)} className="block w-full" title="Read it up close">
+              <div className="hidden max-h-[60%] min-h-0 shrink flex-col items-center gap-1 overflow-y-auto pr-1 lg:flex">
+                <button type="button" onClick={() => (setInspect(id!), setInspectInst(live?.id ?? null))} className="block w-full" title="Read it up close">
                   {sector ? (
                     <span className="relative block aspect-[7/5] w-full overflow-hidden rounded-[10px] shadow-xl">
                       <img src={cardImage(c, "md")} alt={c.label ?? c.name} className="absolute left-1/2 top-1/2 w-[71.4%] max-w-none -translate-x-1/2 -translate-y-1/2 -rotate-90" />
                     </span>
                   ) : (
-                    <img src={cardImage(c, "md")} alt={c.label ?? c.name} className="mx-auto max-h-[38dvh] w-auto max-w-full rounded-[10px] shadow-xl" />
+                    <img src={cardImage(c, "md")} alt={c.label ?? c.name} className={`mx-auto w-auto max-w-full rounded-[10px] shadow-xl ${live ? "max-h-[24dvh]" : "max-h-[38dvh]"}`} />
                   )}
                 </button>
                 {/* Its lore, from the NomNomicon (owner, 2026-12-05: "for more NomNom vibe"). */}
@@ -1442,9 +1451,18 @@ export function Table({
                 {/* Its printed text as real text, large enough to read at any panel width (owner, 2026-12-08: "the
                     card info panel needs to display better with all the text visible and easy to read"); a Sector's
                     face is small turned sideways, and every other face's text is small at this size too. */}
-                <div className="nn-readtext w-full overflow-y-auto text-left leading-snug">
+                <div className="nn-readtext w-full text-left leading-snug">
                   <p className="nn-pixel !text-[10px] text-[#f2c47a]">{(c.label ?? c.name).toUpperCase()}</p>
-                  {(() => {
+                  {live && (
+                    <div className="mt-1 flex flex-col gap-1.5">
+                      <p className="text-muted">
+                        {view.players[live.owner]!.name}'s {c.type}
+                        {c.classLine ? ` · ${c.classLine}` : ""}
+                      </p>
+                      <LiveInfo state={view} inst={live} cardId={id!} />
+                    </div>
+                  )}
+                  {!live && (() => {
                     // Its class and printed stats, as words, so nothing on the face is too small to read.
                     const f = faceOf(id!);
                     if (!f) return null;
@@ -1474,12 +1492,12 @@ export function Table({
             <p className="text-[13px] uppercase tracking-wide text-muted">
               Turn {state.turn || "–"} · {state.winner !== null ? "game over" : owner === HUMAN ? "your turn" : `${state.players[owner]!.name}'s turn`}
             </p>
-            <div className="mt-1 grid grid-cols-3 gap-0.5">
+            <div className="mt-1 grid grid-cols-2 gap-0.5">
               {PHASES.map((p) => (
                 <span
                   key={p.id}
                   title={p.label}
-                  className={`nn-pixel flex-1 truncate px-0 py-1 text-center !text-[8px] ${state.phase === p.id ? "bg-[#8bd448] text-[#06120d] shadow-[0_0_10px_rgba(139,212,72,0.8)]" : "bg-[#0f1730] text-[#a9b8a3]"}`}
+                  className={`nn-pixel flex-1 truncate px-0 py-1 text-center !text-[9px] ${state.phase === p.id ? "bg-[#8bd448] text-[#06120d] shadow-[0_0_10px_rgba(139,212,72,0.8)]" : "bg-[#0f1730] text-muted"}`}
                 >
                   {p.label}
                 </span>
@@ -1615,8 +1633,8 @@ export function Table({
         </div>
         <div className="relative z-20 ml-auto flex w-32 shrink-0 flex-col gap-1 sm:order-3 sm:ml-0 sm:w-36 sm:pb-2">
           <div className="flex gap-1 lg:hidden">
-            <span className="nn-pixel flex-1 truncate bg-[#8bd448] px-1 py-1 text-center !text-[7px] text-[#06120d]">{PHASES.find((p) => p.id === state.phase)?.label ?? state.phase.replace(/_/g, " ")}</span>
-            <button type="button" onClick={() => setPanel((v) => !v)} className="nn-pixel bg-[#17203a] px-1 !text-[7px] text-[#f2c47a] ring-1 ring-[#f3973a]">
+            <span className="nn-pixel flex-1 truncate bg-[#8bd448] px-1 py-1 text-center !text-[9px] text-[#06120d]">{PHASES.find((p) => p.id === state.phase)?.label ?? state.phase.replace(/_/g, " ")}</span>
+            <button type="button" onClick={() => setPanel((v) => !v)} className="nn-pixel bg-[#17203a] px-1 !text-[9px] text-[#f2c47a] ring-1 ring-[#f3973a]">
               {panel ? "Close" : "Log"}
             </button>
           </div>
@@ -1672,13 +1690,14 @@ export function Table({
           </div>
         );
       })()}
-      {!sel && look && (
+      {/* The pop-up only when the side panel is folded away or off screen: otherwise the panel shows the card. */}
+      {!sel && look && (foldR || !window.matchMedia("(min-width: 1024px)").matches) && (
         <CardPopover
           anchor={look.anchor}
           cardId={look.cardId}
           inst={look.instId ? view.inst.find((i) => i.id === look.instId) : undefined}
           state={view}
-          onRead={() => setInspect(look.cardId)}
+          onRead={() => (setInspect(look.cardId), setInspectInst(look.instId ?? null))}
           onClose={() => setLook(null)}
         />
       )}
@@ -1709,6 +1728,15 @@ export function Table({
                 {card(inspect).pathfinder ? " · Pathfinder" : ""}
               </small>
             </h2>
+            {(() => {
+              // A card in play: its live numbers first (owner, 2026-12-09: card info and visibility).
+              const inst = inspectInst ? view.inst.find((x) => x.id === inspectInst && x.cardId === inspect) : undefined;
+              return inst ? (
+                <div className="flex flex-col gap-1.5 text-[15px]">
+                  <LiveInfo state={view} inst={inst} cardId={inspect} />
+                </div>
+              ) : null;
+            })()}
             <div className="nn-well">
               <FaceText cardId={inspect} fallback={card(inspect).text} />
             </div>
@@ -1729,7 +1757,7 @@ function BossBar({ name, left, max, narrowHide = false, inline = false }: { name
   const lit = Math.round((left / Math.max(1, max)) * n);
   return (
     <div className={`shrink-0 gap-0.5 ${inline ? "nn-chip items-center !gap-2" : "flex-col"} ${narrowHide ? "hidden sm:flex" : "flex"}`} title={`${name}: ${left} of ${max} hearts`}>
-      <p className={`nn-pixel !text-[7px] ${inline ? "text-[#ff8a5a]" : "nn-chip text-[#ffb27a]"}`}>⚠ BOSS ▸ {name.toUpperCase()}{inline ? ` ${left}♥` : ""}</p>
+      <p className={`nn-pixel !text-[9px] leading-snug ${inline ? "text-[#ff8a5a]" : "nn-chip max-w-full whitespace-normal text-[#ffb27a]"}`}>⚠ BOSS ▸ {name.toUpperCase()}{inline ? ` ${left}♥` : ""}</p>
       {/* The Boss's life as a KAIJU Corp. threat gauge: hearts in blocks, in a hazard-striped frame. */}
       <div key={left} className="nn-hazard flex w-fit animate-[nn-pop_0.4s_ease-out] p-[3px] shadow-[0_0_8px_rgba(255,90,31,0.4)]">
         <div className="flex gap-[2px] bg-[#06120d] p-[2px]">
@@ -1747,7 +1775,7 @@ function Seat({ name, xp, dp, deck, discard, boss, active }: { name: string; xp:
   return (
     // A Kaiju Hunter's licence (the lore's KAIJU Corp. licenses its hunters): name on a plate, XP as a lit meter.
     <div className={`flex shrink-0 flex-col gap-0.5 px-4 py-1.5 ${active ? "nn-panel nn-hot" : ""}`}>
-      <p className="nn-pixel !text-[6px] tracking-[0.15em] text-[#f2c47a]">KAIJU HUNTER LICENCE</p>
+      <p className="nn-pixel !text-[9px] tracking-[0.15em] text-[#f2c47a]">KAIJU HUNTER LICENCE</p>
       <p className="nn-plate nn-pixel nn-neon-cyan !text-[10px]">
         {active ? "▶ " : ""}
         {name.toUpperCase()}

@@ -14,11 +14,11 @@ function Lore() {
   return (
     <div className="nn-retro flex h-dvh flex-col">
       <RegionBackdrop region="jungle" sector={119} />
-      <header className="nn-layer flex items-center gap-3 border-b-[3px] border-[#f3973a] bg-[#0f1730]/90 px-3 py-2">
+      <header className="nn-layer flex items-center gap-3 border-b-[3px] border-[#3a4a86] bg-[#0f1730]/90 px-3 py-2">
         <Link to="/" className="nn-chrome text-[14px] leading-none">
           LORE
         </Link>
-        <nav className="nn-pixel ml-auto flex gap-3 !text-[8px] text-[#f2c47a]">
+        <nav className="nn-pixel ml-auto flex gap-3 !text-[9px] text-[#f2c47a]">
           <Link to="/">TITLE</Link>
           <Link to="/play">PLAY</Link>
           <Link to="/credits">CREDITS</Link>

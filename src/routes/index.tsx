@@ -53,7 +53,7 @@ function Showcase() {
         return (
           <figure key={side} style={{ position: "fixed", zIndex: 1 }} className={`pointer-events-none top-1/2 hidden w-[clamp(180px,18vw,300px)] -translate-y-1/2 flex-col items-center gap-2 xl:flex ${side ? "right-[4vw] rotate-[3deg]" : "left-[4vw] -rotate-[3deg]"}`}>
             <img key={a.fa.src} src={a.fa.src} alt={a.c.label ?? a.c.name} className="w-full animate-[nn-pop_0.7s_ease-out] rounded-[14px] border-4 border-[#f3973a] shadow-[0_0_40px_rgba(243,151,58,0.45),8px_8px_0_#000]" />
-            <figcaption className="nn-pixel text-center !text-[8px] leading-relaxed text-[#f4ead2] [text-shadow:2px_2px_0_#000]">
+            <figcaption className="nn-pixel text-center !text-[9px] leading-relaxed text-[#f4ead2] [text-shadow:2px_2px_0_#000]">
               {(a.c.label ?? a.c.name).toUpperCase()}
               <br />
               <span className="text-[#f2c47a]">ART BY {a.fa.artist.toUpperCase()}</span>
@@ -155,7 +155,7 @@ function Title() {
             <span className="nn-shout block text-[clamp(28px,5vw,52px)]">VERSE!</span>
           </span>
         </h1>
-        <p className="nn-pixel nn-neon-acid !text-[9px]">STAGE ▸ {(REGIONS.find((r) => r.id === regionOf(shown))?.name ?? "").toUpperCase()} · {(CARD_BY_ID[`ks-bs-${shown}`]?.name ?? "").toUpperCase()}</p>
+        <p className="nn-pixel nn-neon-acid rounded-[3px] bg-[#04060d]/85 px-2 py-1 !text-[9px]">STAGE ▸ {(REGIONS.find((r) => r.id === regionOf(shown))?.name ?? "").toUpperCase()} · {(CARD_BY_ID[`ks-bs-${shown}`]?.name ?? "").toUpperCase()}</p>
         <LoreWhisper />
 
         <section className="nn-panel nn-hot flex w-full flex-col gap-2 p-4" aria-label="Play against the AI">
@@ -204,7 +204,7 @@ function Title() {
                 role="radio"
                 aria-checked={rules === r}
                 onClick={() => setRules(r)}
-                className="nn-seg nn-seg-sky nn-pixel flex-1 px-1 py-2 !text-[8px]"
+                className="nn-seg nn-seg-sky nn-pixel flex-1 px-1 py-2 !text-[9px]"
               >
                 {STAGE_NAME[r].toUpperCase()}
               </button>
@@ -254,7 +254,7 @@ function Title() {
           <a href="/sandbox">SANDBOX</a>
           <a href="/credits">CREDITS</a>
         </nav>
-        <p className="text-center text-[11px] text-muted">An unofficial fan table. NomNom Verse and its cards are Senpai Studio's.</p>
+        <p className="self-center rounded-[3px] bg-[#04060d]/85 px-3 py-1 text-center text-[12px] text-muted">An unofficial fan table. NomNom Verse and its cards are Senpai Studio's.</p>
       </main>
     </div>
   );

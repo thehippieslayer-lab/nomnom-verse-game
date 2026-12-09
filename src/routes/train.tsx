@@ -93,12 +93,12 @@ function Train() {
   return (
     <div className="nn-retro flex min-h-dvh flex-col">
       <RegionBackdrop region="tundra" />
-      <header className="nn-layer flex items-center gap-3 border-b-[3px] border-[#f3973a] bg-[#0f1730]/90 px-3 py-2">
+      <header className="nn-layer flex items-center gap-3 border-b-[3px] border-[#3a4a86] bg-[#0f1730]/90 px-3 py-2">
         <a href="/" className="nn-chrome text-[14px] leading-none">
           TRAIN
         </a>
         <p className="hidden text-sm text-muted sm:block">Teach the AI to play like you.</p>
-        <nav className="nn-pixel ml-auto flex gap-3 !text-[8px] text-[#f2c47a]">
+        <nav className="nn-pixel ml-auto flex gap-3 !text-[9px] text-[#f2c47a]">
           <a href="/">TITLE</a>
           <a href="/play">PLAY</a>
         </nav>
@@ -128,7 +128,7 @@ function Train() {
               role="radio"
               aria-checked={stage === r}
               onClick={() => (setStage(r), setResult(null), setTest(null))}
-              className={`nn-pixel flex-1 border-2 px-1 py-2 !text-[9px] ${stage === r ? "border-[#5ee0ff] bg-[#5ee0ff] text-[#06120d]" : "border-[#f3973a] bg-[#17203a] text-[#f4ead2]"}`}
+              className={`nn-pixel flex-1 border-2 px-1 py-2 !text-[9px] ${stage === r ? "border-[#5ee0ff] bg-[#5ee0ff] text-[#06120d]" : "border-[#3a4a86] bg-[#17203a] text-[#f4ead2]"}`}
             >
               {STAGE_NAME[r].toUpperCase()}
               {live && inUse[r] ? " · TRAINED" : ""}
@@ -159,7 +159,7 @@ function Train() {
           )}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span>Add a saved match file, teacher:</span>
-            <select aria-label="Which seat in the match to learn from" value={seatPick} onChange={(e) => setSeatPick(e.target.value as "0" | "1" | "both")} className="border-2 border-[#f3973a] bg-[#17203a] px-1 py-0.5 text-[#f4ead2]">
+            <select aria-label="Which seat in the match to learn from" value={seatPick} onChange={(e) => setSeatPick(e.target.value as "0" | "1" | "both")} className="border-2 border-[#3a4a86] bg-[#17203a] px-1 py-0.5 text-[#f4ead2]">
               <option value="0">seat A</option>
               <option value="1">seat B</option>
               <option value="both">both seats</option>

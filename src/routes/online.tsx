@@ -105,10 +105,10 @@ function Online() {
   return (
     <div className="nn-retro flex min-h-dvh flex-col">
       <RegionBackdrop region="mountain" />
-      <header className="nn-layer flex items-center gap-3 border-b-[3px] border-[#f3973a] bg-[#0f1730]/90 px-3 py-2">
+      <header className="nn-layer flex items-center gap-3 border-b-[3px] border-[#3a4a86] bg-[#0f1730]/90 px-3 py-2">
         <p className="nn-chrome text-[14px] leading-none">ONLINE</p>
-        <p className={`nn-pixel !text-[8px] ${status === "open" ? "text-[#8bd448]" : "nn-blink text-[#ff5d8f]"}`}>{status === "open" ? "CONNECTED" : status === "connecting" ? "CONNECTING…" : "NO SERVER"}</p>
-        <nav className="nn-pixel ml-auto flex gap-3 !text-[8px] text-[#f2c47a]">
+        <p className={`nn-pixel !text-[9px] ${status === "open" ? "text-[#8bd448]" : "nn-blink text-[#ff5d8f]"}`}>{status === "open" ? "CONNECTED" : status === "connecting" ? "CONNECTING…" : "NO SERVER"}</p>
+        <nav className="nn-pixel ml-auto flex gap-3 !text-[9px] text-[#f2c47a]">
           <Link to="/play">PLAY</Link>
           <Link to="/decks">DECKS</Link>
         </nav>
@@ -155,11 +155,11 @@ function Lobby({ conn, rooms, status, joinCode }: { conn: Connection; rooms: Lob
         <p className="nn-pixel nn-neon-acid !text-[11px]">EXPLORER</p>
         <label className="flex items-center gap-2 text-sm">
           Name
-          <input value={name} maxLength={20} onChange={(e) => keepName(e.target.value)} placeholder="Explorer" className="flex-1 border-2 border-[#f3973a] bg-[#17203a] px-2 py-1 text-[#f4ead2]" />
+          <input value={name} maxLength={20} onChange={(e) => keepName(e.target.value)} placeholder="Explorer" className="flex-1 border-2 border-[#3a4a86] bg-[#17203a] px-2 py-1 text-[#f4ead2]" />
         </label>
         <label className="flex items-center gap-2 text-sm">
           Deck
-          <select value={deckId} onChange={(e) => setDeckId(e.target.value)} className="flex-1 border-2 border-[#f3973a] bg-[#17203a] px-2 py-1 text-[#f4ead2]">
+          <select value={deckId} onChange={(e) => setDeckId(e.target.value)} className="flex-1 border-2 border-[#3a4a86] bg-[#17203a] px-2 py-1 text-[#f4ead2]">
             {decks.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -190,7 +190,7 @@ function Lobby({ conn, rooms, status, joinCode }: { conn: Connection; rooms: Lob
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))}
             placeholder="ABCD"
             aria-label="Table code"
-            className="nn-pixel w-28 border-2 border-[#f3973a] bg-[#17203a] px-2 py-1 text-center !text-[14px] tracking-[0.3em] text-[#f4ead2]"
+            className="nn-pixel w-28 border-2 border-[#3a4a86] bg-[#17203a] px-2 py-1 text-center !text-[14px] tracking-[0.3em] text-[#f4ead2]"
           />
           <Button disabled={!ready || code.length !== 4} onClick={() => conn.send({ t: "join", code, name, deck: deckField })}>
             Join
@@ -242,7 +242,7 @@ function Waiting({ seat, onLeave }: { seat: Seat; onLeave: () => void }) {
           Close the table
         </Button>
       </div>
-      <p className="nn-blink nn-pixel !text-[8px] text-[#f2c47a]">WAITING…</p>
+      <p className="nn-blink nn-pixel !text-[9px] text-[#f2c47a]">WAITING…</p>
     </section>
   );
 }
@@ -263,7 +263,7 @@ function ServerSetting({ url, onChange, status }: { url: string; onChange: (u: s
     );
   return (
     <div className="flex items-center gap-2 text-xs">
-      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="192.168.1.5 (the host's address) or wss://example.com/ws" className="flex-1 border-2 border-[#f3973a] bg-[#17203a] px-2 py-1 text-[#f4ead2]" />
+      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="192.168.1.5 (the host's address) or wss://example.com/ws" className="flex-1 border-2 border-[#3a4a86] bg-[#17203a] px-2 py-1 text-[#f4ead2]" />
       <Button onClick={() => (onChange(v), setEdit(false))}>Save</Button>
       <Button variant="ghost" onClick={() => (onChange(""), setEdit(false))}>
         Default

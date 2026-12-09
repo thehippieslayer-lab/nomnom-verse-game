@@ -21,7 +21,7 @@ const PLAYABLE = CARDS.filter((c) => !c.virtual);
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className={`nn-pixel px-1.5 py-1 !text-[7px] ${on ? "bg-[#8bd448] text-[#06120d]" : "bg-[#17203a] text-[#a9b8a3] ring-1 ring-[#f3973a]/50"}`}>
+    <button type="button" onClick={onClick} className={`nn-pixel px-1.5 py-1 !text-[9px] ${on ? "bg-[#8bd448] text-[#06120d]" : "bg-[#17203a] text-[#a9b8a3] ring-1 ring-[#3a4a86]/50"}`}>
       {children}
     </button>
   );
@@ -195,7 +195,7 @@ export function DeckBuilder() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search names and text…"
             aria-label="Search cards by name or text"
-            className="min-w-40 flex-1 border-2 border-[#f3973a] bg-[#0f1730] px-2 py-1 text-base text-[#f4ead2]"
+            className="min-w-40 flex-1 border-2 border-[#3a4a86] bg-[#0f1730] px-2 py-1 text-base text-[#f4ead2]"
           />
           <span className="text-xs text-muted">{shown.length} cards</span>
         </div>
@@ -244,7 +244,7 @@ export function DeckBuilder() {
                   <img src={cardImage(c, "sm")} alt={c.label ?? c.name} loading="lazy" className={`aspect-[5/7] w-full rounded-[4px] object-cover ${n || inSectors || isBoss ? "ring-2 ring-[#8bd448]" : ""} ${full ? "opacity-60" : ""}`} />
                 </button>
                 {(n > 0 || inSectors || isBoss) && (
-                  <span className="nn-pixel absolute right-1 top-1 bg-[#8bd448] px-1 !text-[8px] text-[#06120d]">{isBoss ? "BOSS" : inSectors ? "SECTOR" : `×${n}/${roomFor([], c.id).limit}`}</span>
+                  <span className="nn-pixel absolute right-1 top-1 bg-[#8bd448] px-1 !text-[9px] text-[#06120d]">{isBoss ? "BOSS" : inSectors ? "SECTOR" : `×${n}/${roomFor([], c.id).limit}`}</span>
                 )}
                 <button type="button" onClick={() => setLook(c.id)} className="absolute bottom-1 right-1 bg-black/70 px-1 text-[11px] text-[#f2c47a]" aria-label={`Read ${c.name}`}>
                   read
@@ -264,10 +264,10 @@ export function DeckBuilder() {
               disabled={deck.builtIn}
               onChange={(e) => edit((d) => ({ ...d, name: e.target.value }))}
               aria-label="Deck name"
-              className="nn-pixel border-2 border-[#f3973a] bg-[#0f1730] px-2 py-1 !text-[10px] text-[#8bd448] disabled:opacity-80"
+              className="nn-pixel border-2 border-[#3a4a86] bg-[#0f1730] px-2 py-1 !text-[10px] text-[#8bd448] disabled:opacity-80"
             />
             <div className="flex items-center gap-2 text-sm">
-              <span className="nn-pixel !text-[7px] text-muted">BOSS</span>
+              <span className="nn-pixel !text-[9px] text-muted">BOSS</span>
               {deck.boss ? (
                 <button type="button" onClick={() => setLook(deck.boss)} className="text-left underline decoration-dotted">
                   {card(deck.boss).name}
@@ -277,16 +277,16 @@ export function DeckBuilder() {
               )}
             </div>
             <div>
-              <p className="nn-pixel !text-[7px] text-muted">SECTORS {deck.sectors.length}/5</p>
+              <p className="nn-pixel !text-[9px] text-muted">SECTORS {deck.sectors.length}/5</p>
               <div className="mt-1 flex flex-wrap gap-1">
                 {deck.sectors.map((id) => (
-                  <button key={id} type="button" onClick={() => edit((d) => ({ ...d, sectors: d.sectors.filter((x) => x !== id) }))} className="bg-[#17203a] px-1.5 py-0.5 text-xs ring-1 ring-[#f3973a]/60" title="Take it out">
+                  <button key={id} type="button" onClick={() => edit((d) => ({ ...d, sectors: d.sectors.filter((x) => x !== id) }))} className="bg-[#17203a] px-1.5 py-0.5 text-xs ring-1 ring-[#3a4a86]/60" title="Take it out">
                     {card(id).name} ×
                   </button>
                 ))}
               </div>
             </div>
-            <p className="nn-pixel !text-[7px] text-muted">DECK {deck.cards.length} CARDS (40+)</p>
+            <p className="nn-pixel !text-[9px] text-muted">DECK {deck.cards.length} CARDS (40+)</p>
             <div className="min-h-0 flex-1 overflow-auto text-sm">
               {Object.entries(byType).map(([t, ids]) => (
                 <div key={t} className="mb-1">
@@ -313,7 +313,7 @@ export function DeckBuilder() {
             </div>
             {check && (
               <div className={`p-2 text-xs ${check.ok ? "bg-[#8bd448]/15 text-[#c6ff7e]" : "bg-[#ff5a1f]/15 text-[#ffb08a]"}`} aria-label="Deck check">
-                <p className="nn-pixel !text-[8px]">{check.ok ? "LEGAL ✓" : "NOT LEGAL YET"}</p>
+                <p className="nn-pixel !text-[9px]">{check.ok ? "LEGAL ✓" : "NOT LEGAL YET"}</p>
                 {check.problems.map((p) => (
                   <p key={p}>• {p}</p>
                 ))}

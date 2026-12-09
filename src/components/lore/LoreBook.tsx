@@ -76,7 +76,7 @@ export function LoreBook({ initial, onClose }: { initial?: string; onClose?: () 
         <p className="nn-plate nn-pixel nn-neon-acid !text-[10px]">THE NOMNOMICON</p>
         {groups.map(({ k, list }) => (
           <div key={k}>
-            <p className="nn-pixel mb-1 !text-[8px] text-[#f2c47a]">{k.toUpperCase()}</p>
+            <p className="nn-pixel mb-1 !text-[9px] text-[#f2c47a]">{k.toUpperCase()}</p>
             <ul className="flex flex-col gap-0.5">
               {list.map((x) => {
                 const h = heroOf(x);
@@ -102,7 +102,7 @@ export function LoreBook({ initial, onClose }: { initial?: string; onClose?: () 
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <p className="nn-pixel !text-[8px] text-[#f2c47a]">{e.kind.toUpperCase()}</p>
+            <p className="nn-pixel !text-[9px] text-[#f2c47a]">{e.kind.toUpperCase()}</p>
             <h2 className="nn-pixel mt-1 !text-[16px] leading-snug text-[#f4ead2]">{e.title.toUpperCase()}</h2>
             <div className="mt-3 flex flex-col gap-2 text-[15px] leading-relaxed">
               {e.text.map((p, k) =>
@@ -133,7 +133,7 @@ export function LoreBook({ initial, onClose }: { initial?: string; onClose?: () 
         )}
         {e.cards.length > 0 && (
           <div className="mt-4">
-            <p className="nn-pixel !text-[8px] text-[#f2c47a]">ITS CARDS</p>
+            <p className="nn-pixel !text-[9px] text-[#f2c47a]">ITS CARDS</p>
             <ul className="mt-2 flex flex-wrap gap-2">
               {e.cards.map((n) => {
                 const c = cardOf(n);

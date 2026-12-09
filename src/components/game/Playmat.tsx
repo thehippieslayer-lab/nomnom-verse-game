@@ -84,7 +84,7 @@ function Marks({ id, fx, upright }: { id: string; fx?: Fx[]; upright: boolean })
  * "the lane can be bigger to make things clearer") and each card has room under it for its plate; the printed mat
  * stays as a soft background.
  */
-const W = 903;
+const W = 963;
 const H = 487;
 type Box = readonly [number, number, number, number];
 const SLOT_W = 75;
@@ -103,14 +103,16 @@ const SECTOR_Y = [8, 97, 185, 273, 361] as const;
  */
 // A Sector lies sideways and shows its whole face (owner, 2026-12-05: "don't crop sectors down, keep them full card
 // face"): 101 wide by 72 tall is a card on its side; the Lanes either side take the rest.
-const SECTOR: Box[] = SECTOR_Y.map((y) => [401, y + 4, 101, 72] as const);
+const SECTOR: Box[] = SECTOR_Y.map((y) => [431, y + 4, 101, 72] as const);
 /** Each Sector's stretch of a Lane: as wide as the mat's gap allows, its full share of the column's height. */
 // The Lanes widened (owner, 2026-12-08: "widen the lane and the pathway arts for more room"): the mat is 80 wider and
-// the Items row 10 narrower, so each Lane is 140 across; the Sectors stay in the middle so the two mats line up.
-const LANE_W = 140;
+// the Items row 10 narrower, so each Lane is 140 across; the Sectors stay in the middle so the two mats line up. Again
+// (owner, 2026-12-09: "widen the board a little so there's more room in the lanes for sprites to sit"): the mat 60
+// wider, each Lane 170 across.
+const LANE_W = 170;
 const LANE_H = 84;
 const LANE_PARTY: Box[] = SECTOR_Y.map((y) => [251, y, LANE_W, LANE_H] as const);
-const LANE_NOM: Box[] = SECTOR_Y.map((y) => [512, y, LANE_W, LANE_H] as const);
+const LANE_NOM: Box[] = SECTOR_Y.map((y) => [542, y, LANE_W, LANE_H] as const);
 /** The Sectors whose path is drawn (scripts/pixel-draw/paths.py). */
 const PATHS = new Set<number>(PATHS_DRAWN);
 /** A Sector's space marker (scripts/pixel-draw/paths.py): a thing of its place, a stump, a lily pad, a hatch. */
@@ -135,8 +137,8 @@ function joinAbove(sectors: readonly string[], index: number, up: boolean): stri
 /** How far a Sector's land reaches up into the one before it, where the two break into each other (mat pixels). */
 const SEAM = 14;
 
-/** The width a pip's plate takes beside its face, in the mat's pixels. */
-const PIP_PLATE = 26;
+/** The width a piece's floating numbers take beside its face, in the mat's pixels. */
+const PIP_PLATE = 22;
 
 
 /**
@@ -165,9 +167,9 @@ function spaceLayout(count: number, h: number): { size: number; stats: boolean }
   return { size: (side / h) * 100, stats };
 }
 
-const ENTRANCE: Box = [381, 448, 140, 26];
+const ENTRANCE: Box = [411, 448, 140, 26];
 /** N1–N6: N1 N3 N5 across the top row, N2 N4 N6 under them. */
-const NCOLS = [660, 743, 826] as const;
+const NCOLS = [720, 803, 886] as const;
 const NOMSTER: Box[] = NCOLS.flatMap((x) => [ROWS[0], ROWS[1]].map((y) => [x, y, SLOT_W, SLOT_H] as const));
 const BOSS: Box = [NCOLS[0], ROWS[2], SLOT_W, SLOT_H];
 const DECK: Box = [NCOLS[1], ROWS[2], SLOT_W, SLOT_H];
@@ -477,7 +479,7 @@ function Marker({ inst, state, upright, pick, fx, focus, onInspect, spaceKey, si
       title={hidden ? "Face-down card" : `${c.label ?? c.name} (${slotName(inst)}: ${hearts} hearts, Power ${power})${pick?.why?.has(key) ? ` (${pick.why.get(key)})` : ""}`}
       data-key={key}
       data-kind="marker"
-      style={{ height: `${size}%`, ["--pf" as string]: `min(${(size * 0.26).toFixed(1)}cqh, 6.6cqw)` }}
+      style={{ height: `${size}%`, ["--pf" as string]: `min(${(size * 0.46).toFixed(1)}cqh, 7cqw)`, ...(stats ? { [upright ? "marginLeft" : "marginRight"]: "calc(var(--pf) * 3.2)" } : {}) }}
       className={`group pointer-events-auto relative flex shrink-0 items-stretch leading-none transition-[transform,margin] duration-150 hover:z-40 hover:scale-[1.8] ${
         upright ? "rotate-180" : ""
       } ${lit ? "nn-lit z-40 scale-[1.35]" : ""}`}
@@ -495,21 +497,22 @@ function Marker({ inst, state, upright, pick, fx, focus, onInspect, spaceKey, si
           src={sprite}
           alt=""
           draggable={false}
-          className="pointer-events-none absolute bottom-[4%] left-0 z-[1] aspect-square h-[150%] max-w-none object-contain object-bottom [image-rendering:pixelated] [filter:drop-shadow(1px_0_0_#000)_drop-shadow(-1px_0_0_#000)_drop-shadow(0_1px_0_#000)_drop-shadow(0_-1px_0_#000)]"
-          style={{ translate: "-16.667% 0" }}
+          className="pointer-events-none absolute bottom-[4%] left-0 z-[1] aspect-square h-[175%] max-w-none object-contain object-bottom [image-rendering:pixelated] [filter:drop-shadow(1px_0_0_#000)_drop-shadow(-1px_0_0_#000)_drop-shadow(0_1px_0_#000)_drop-shadow(0_-1px_0_#000)]"
+          style={{ translate: "-21.43% 0" }}
         />
       )}
-      {/* Its plate, outside the face (owner, 2026-12-05: "clean up the pip overlay so it's easier to read, and move it
-          outside the picture frame so it doesn't block the face"): slot, hearts, Power. */}
+      {/* Its numbers float beside the sprite, outlined, with no box (owner, 2026-12-09: "have them float around the
+          sprites instead of a big box"): its slot at the top, Power, then hearts at its feet. Where a space is crowded
+          they show only while the pointer is on it. */}
       {!hidden && (
         <span
-          className={`${stats ? "flex" : "pointer-events-none absolute left-1/2 top-full z-10 mt-[1px] hidden -translate-x-1/2 group-hover:flex"} shrink-0 flex-col justify-center gap-[2px] whitespace-nowrap rounded-r-[4px] border-y-2 border-r-2 bg-[#0b1024]/95 px-[3px] font-['Press_Start_2P',monospace] text-[length:var(--pf)] leading-none text-white shadow-[1px_1px_0_#000] ${
-            inst.owner === 0 ? "border-sky-300" : "border-red-400"
-          } ${stats ? "" : "rounded-[4px] border-l-2"}`}
+          className={`nn-float pointer-events-none absolute left-[calc(100%+0.15em)] z-[2] flex flex-col items-start gap-[0.2em] whitespace-nowrap font-['Press_Start_2P',monospace] text-[length:var(--pf)] leading-none text-white ${
+            stats ? "bottom-0" : "bottom-0 hidden group-hover:flex"
+          }`}
         >
-          <span className={inst.owner === 0 ? "text-sky-200" : "text-red-200"}>{slotName(inst)}</span>
-          {hearts !== null && <span className={hearts < stat(state, inst, "hearts") ? "text-[#ff8fa3]" : "text-[#ffd0da]"}>♥{hearts}</span>}
+          <span className={`text-[0.8em] ${inst.owner === 0 ? "text-sky-200" : "text-red-200"}`}>{slotName(inst)}</span>
           {power > 0 && <span className="text-[#ffe14d]"><Sword />{power}</span>}
+          {hearts !== null && <span className={hearts < stat(state, inst, "hearts") ? "text-[#ff8fa3]" : "text-[#ffd0da]"}>♥{hearts}</span>}
         </span>
       )}
       <Marks id={inst.id} fx={fx} upright={false} />
@@ -554,7 +557,7 @@ function PlaymatView({
 
   return (
     <div
-      className={`relative aspect-[903/487] w-full select-none overflow-hidden rounded-[12px] bg-[#0b1024] ${flipped ? "rotate-180" : ""} ${pick?.selected && pick.targets.size ? "nn-picking" : ""}`}
+      className={`relative aspect-[963/487] w-full select-none overflow-hidden rounded-[12px] bg-[#0b1024] ${flipped ? "rotate-180" : ""} ${pick?.selected && pick.targets.size ? "nn-picking" : ""}`}
       aria-label={`${p.name}'s playmat`}
     >
       {/* The printed mat as a soft background (its slots are drawn by the table, a little smaller, to widen the Lanes). */}
@@ -666,7 +669,8 @@ function PlaymatView({
         const key = joinAbove(p.sectors, index, up);
         if (!key) return null;
         // The strip is 56 backdrop rows: 20 over the upper land, 36 over the lower; its row 20 lies on the join.
-        const scale = LANE_H / 180;
+        // The backdrops fill their Lanes by width now the Lanes are wide (cover: 320 backdrop columns across a Lane).
+        const scale = (LANE_W + 6) / 320;
         const tall = 56 * scale;
         return [LANE_PARTY[index]!, LANE_NOM[index]!].map(([x, y, w], k) => (
           <div

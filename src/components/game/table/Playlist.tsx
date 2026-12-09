@@ -37,14 +37,14 @@ export function PlaylistPanel({ onClose, title = false }: { onClose: () => void;
   return (
     <Popup label="Playlist" onClose={onClose} dim="bg-black/60" className="nn-win flex max-h-[86vh] w-full max-w-lg flex-col gap-3 text-[13px]">
         <div className="flex items-center justify-between">
-          <h2 className="nn-name flex-1">PLAYLIST</h2>
+          <h2 className="nn-shout flex-1 text-[28px]">PLAYLIST</h2>
           <button type="button" className="nn-badge ml-3 hover:brightness-125" onClick={onClose} aria-label="Close the playlist">
             ✕
           </button>
         </div>
         {title && (
           <div className="flex flex-col gap-1">
-            <p className="nn-pixel !text-[9px] text-[#1a0e04]">ON THE TITLE SCREEN</p>
+            <p className="nn-pixel !text-[9px] text-[#ffe14d]">ON THE TITLE SCREEN</p>
             <div className="flex items-center gap-2">
               <button type="button" className={`nn-btn flex-1 !py-1 !text-[9px] ${p.title === "theme" ? "!bg-[#8bd448] !text-[#06120d]" : ""}`} onClick={playTitleTheme}>
                 ♪ {TITLE_SONG.name.toUpperCase()} THEME
@@ -55,7 +55,7 @@ export function PlaylistPanel({ onClose, title = false }: { onClose: () => void;
             </div>
           </div>
         )}
-        <div className="flex items-center gap-2 border-2 border-[#f3973a]/60 bg-[#0f1730] p-2">
+        <div className="flex items-center gap-2 border border-[#3a4a86] bg-[#0f1730] p-2">
           <span className="flex-1 truncate">
             {now !== null ? (
               <>
@@ -77,15 +77,15 @@ export function PlaylistPanel({ onClose, title = false }: { onClose: () => void;
             IN ORDER
           </button>
         </div>
-        <div className="flex justify-between text-[13px] font-semibold text-[#1a0e04]">
+        <div className="flex justify-between text-[13px] text-[#c9d2f2]">
           <span>
             {on} of {p.order.length} on
           </span>
           <span className="flex gap-3">
-            <button type="button" className="underline hover:text-[#5a2a08]" onClick={() => setPlaylist({ off: [] })}>
+            <button type="button" className="underline hover:text-[#ffe14d]" onClick={() => setPlaylist({ off: [] })}>
               All on
             </button>
-            <button type="button" className="underline hover:text-[#5a2a08]" onClick={() => setPlaylist({ order: [...p.order].sort((x, y) => x - y) })}>
+            <button type="button" className="underline hover:text-[#ffe14d]" onClick={() => setPlaylist({ order: [...p.order].sort((x, y) => x - y) })}>
               Card order
             </button>
           </span>

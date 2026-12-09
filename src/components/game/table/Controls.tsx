@@ -93,9 +93,9 @@ export function ControlsPanel({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <Popup label="Controls" onClose={() => (wait ? setWait(null) : onClose())} className="nn-panel flex max-h-[90dvh] w-[min(640px,96vw)] flex-col gap-3 overflow-auto p-5">
+    <Popup label="Controls" onClose={() => (wait ? setWait(null) : onClose())} className="nn-win flex max-h-[90dvh] w-[min(640px,96vw)] flex-col gap-3 overflow-auto p-5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="nn-pixel !text-[12px] text-[#f2c47a]">CONTROLS</h2>
+        <h2 className="nn-shout text-[28px]">CONTROLS</h2>
         <span className="text-right text-[12px] text-muted">{pad ? `Controller: ${pad.slice(0, 40)}` : "No controller found (press any of its buttons to wake it)"}</span>
       </div>
       <table className="w-full border-separate border-spacing-y-1 text-[13px]">

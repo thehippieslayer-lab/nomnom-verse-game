@@ -101,7 +101,7 @@ export function HandList({
             >
               <img src={cardImage(c, "art")} alt="" draggable={false} className="h-12 w-[60px] shrink-0 rounded-[4px] object-cover" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold leading-tight text-[#f4ead2]">{c.label ?? c.name}</span>
+                <span className="line-clamp-2 block text-[14px] font-semibold leading-tight text-[#f4ead2]">{c.label ?? c.name}</span>
                 <span className="block truncate text-[12px] capitalize leading-tight text-muted">{c.type}</span>
               </span>
               {cost != null && (

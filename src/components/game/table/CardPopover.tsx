@@ -23,7 +23,7 @@ function Stat({ label, value, tone = "" }: { label: string; value: string | numb
   return (
     <span className="flex flex-col items-center rounded-[6px] bg-black/40 px-1 py-0.5">
       <span className={`text-sm font-bold tabular-nums ${tone}`}>{value}</span>
-      <span className="text-[9px] uppercase tracking-wide text-muted">{label}</span>
+      <span className="nn-pixel !text-[9px] uppercase text-muted">{label}</span>
     </span>
   );
 }
@@ -58,6 +58,62 @@ function Sources({ state, inst }: { state: GameState; inst: Inst }) {
         <li key={r}>{r}</li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * A card in play, live: hearts left of its maximum, AP left, Power, Move, Utility and level; where each number that is
+ * not as printed comes from; Resting, Stunned or Digging; its Genetics explained; the Items it carries. One piece for
+ * the side panel and the pop-up (owner, 2026-12-09: card info and visibility).
+ */
+export function LiveInfo({ state, inst, cardId }: { state: GameState; inst?: Inst; cardId: string }) {
+  const gs = inst ? genes(state, inst) : card(cardId).genetics;
+  return (
+    <>
+        {inst && (inst.loc === "party" || inst.loc === "nomster" || inst.loc === "boss" || inst.loc === "relic") && (
+          <div className="grid grid-cols-3 gap-1">
+            <Stat label="Hearts" value={`${heartsLeft(state, inst)}/${stat(state, inst, "hearts")}`} tone="text-rose-300" />
+            <Stat label="AP" value={`${inst.ap}/${stat(state, inst, "ap")}`} tone="text-amber-300" />
+            <Stat label="Power" value={stat(state, inst, "power")} />
+            <Stat label="Move" value={stat(state, inst, "move")} />
+            {inst.loc === "party" && <Stat label="Utility" value={stat(state, inst, "utility")} />}
+            {inst.level > 0 && <Stat label="Level" value={inst.level} tone="text-amber-200" />}
+          </div>
+        )}
+        {inst && (inst.loc === "party" || inst.loc === "nomster" || inst.loc === "boss") && (
+          <Sources state={state} inst={inst} />
+        )}
+        {inst && (inst.resting || inst.stunned || inst.digging) && (
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">{[inst.resting && "Resting", inst.stunned && "Stunned", inst.digging && "Digging"].filter(Boolean).join(" · ")}</p>
+        )}
+        {gs.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {gs.map((g) => {
+              const rule = GENE_RULE.get(g);
+              const url = geneIcon(g);
+              return (
+                <li key={g} className="flex gap-1.5 text-[11px] leading-snug">
+                  {url ? <img src={url} alt="" className="mt-[1px] h-4 w-4 shrink-0 rounded-full bg-white/90 p-[1px]" /> : null}
+                  <span>
+                    <b className="font-semibold">{rule?.name ?? g}:</b> <span className="text-muted">{rule?.text}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {inst && inst.gear.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {inst.gear.map((g, k) => (
+              <span key={k} className={`flex items-center gap-1 rounded-[6px] bg-black/40 px-1 py-0.5 text-[10px] ${g.role === "packed" ? "opacity-60" : ""}`} title={g.role}>
+                {CARD_BY_ID[g.cardId]?.art ? <img src={cardImage(CARD_BY_ID[g.cardId], "art")} alt="" className="aspect-[5/7] w-5 rounded-[2px] object-cover" /> : null}
+                {card(g.cardId).name}
+                {g.role === "packed" ? " (packed)" : ""}
+              </span>
+            ))}
+          </div>
+        )}
+    </>
   );
 }
 
@@ -123,7 +179,6 @@ export function CardPopover({
   const best = tries.reduce<{ left: number; top: number } | null>((acc, t) => (acc === null || covers(t) < covers(acc) ? t : acc), null) ?? { left: clampX(r.right + 12), top: mid };
   const { left, top } = best;
 
-  const gs = inst ? genes(state, inst) : c.genetics;
   const owner = inst ? state.players[inst.owner]!.name : null;
 
   return (
@@ -153,54 +208,12 @@ export function CardPopover({
             ×
           </button>
         </div>
-        {inst && (inst.loc === "party" || inst.loc === "nomster" || inst.loc === "boss" || inst.loc === "relic") && (
-          <div className="grid grid-cols-3 gap-1">
-            <Stat label="Hearts" value={`${heartsLeft(state, inst)}/${stat(state, inst, "hearts")}`} tone="text-rose-300" />
-            <Stat label="AP left" value={`${inst.ap}/${stat(state, inst, "ap")}`} tone="text-amber-300" />
-            <Stat label="Power" value={stat(state, inst, "power")} />
-            <Stat label="Move" value={stat(state, inst, "move")} />
-            {inst.loc === "party" && <Stat label="Utility" value={stat(state, inst, "utility")} />}
-            {inst.level > 0 && <Stat label="Level" value={inst.level} tone="text-amber-200" />}
-          </div>
-        )}
-        {inst && (inst.loc === "party" || inst.loc === "nomster" || inst.loc === "boss") && (
-          <Sources state={state} inst={inst} />
-        )}
         <div className="flex flex-col gap-1">
           <button type="button" onClick={onRead} className="self-start text-[11px] text-muted underline">
             Read the card's text
           </button>
         </div>
-        {inst && (inst.resting || inst.stunned || inst.digging) && (
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">{[inst.resting && "Resting", inst.stunned && "Stunned", inst.digging && "Digging"].filter(Boolean).join(" · ")}</p>
-        )}
-        {gs.length > 0 && (
-          <ul className="flex flex-col gap-1">
-            {gs.map((g) => {
-              const rule = GENE_RULE.get(g);
-              const url = geneIcon(g);
-              return (
-                <li key={g} className="flex gap-1.5 text-[11px] leading-snug">
-                  {url ? <img src={url} alt="" className="mt-[1px] h-4 w-4 shrink-0 rounded-full bg-white/90 p-[1px]" /> : null}
-                  <span>
-                    <b className="font-semibold">{rule?.name ?? g}:</b> <span className="text-muted">{rule?.text}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {inst && inst.gear.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {inst.gear.map((g, k) => (
-              <span key={k} className={`flex items-center gap-1 rounded-[6px] bg-black/40 px-1 py-0.5 text-[10px] ${g.role === "packed" ? "opacity-60" : ""}`} title={g.role}>
-                {CARD_BY_ID[g.cardId]?.art ? <img src={cardImage(CARD_BY_ID[g.cardId], "art")} alt="" className="aspect-[5/7] w-5 rounded-[2px] object-cover" /> : null}
-                {card(g.cardId).name}
-                {g.role === "packed" ? " (packed)" : ""}
-              </span>
-            ))}
-          </div>
-        )}
+        <LiveInfo state={state} inst={inst} cardId={cardId} />
         {/* T7: the printed text, with every rule term and gene tappable for its rule. */}
         {faceOf(cardId)?.text.length ? (
           <div className="rounded-[6px] bg-black/25 px-1.5 py-1 text-[12px] leading-snug [&_.text-sm]:text-[13px]">

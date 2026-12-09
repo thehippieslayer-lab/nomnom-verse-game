@@ -214,14 +214,14 @@ function Replay() {
   return (
     <div className="nn-retro flex h-dvh flex-col overflow-clip">
       <RegionBackdrop region="mountain" />
-      <header className="nn-layer flex flex-wrap items-center gap-3 border-b-[3px] border-[#f3973a] bg-[#0f1730]/90 px-3 py-2">
+      <header className="nn-layer flex flex-wrap items-center gap-3 border-b-[3px] border-[#3a4a86] bg-[#0f1730]/90 px-3 py-2">
         <p className="nn-chrome text-[14px] leading-none">REPLAY</p>
         <label className="nn-btn cursor-pointer" data-variant="ghost">
           Open a match file
           <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => openFile(e.target.files?.[0])} />
         </label>
         {recent.length > 0 && (
-          <select aria-label="Open a match saved on this device" className="border-2 border-[#f3973a] bg-[#0f1730] px-2 py-1 text-sm" value="" onChange={(e) => e.target.value && open(recent[Number(e.target.value)]!)}>
+          <select aria-label="Open a match saved on this device" className="border-2 border-[#3a4a86] bg-[#0f1730] px-2 py-1 text-sm" value="" onChange={(e) => e.target.value && open(recent[Number(e.target.value)]!)}>
             <option value="">Saved on this device…</option>
             {recent.map((r, k) => (
               <option key={k} value={k}>
@@ -230,7 +230,7 @@ function Replay() {
             ))}
           </select>
         )}
-        <nav className="nn-pixel ml-auto flex gap-3 !text-[8px] text-[#f2c47a]">
+        <nav className="nn-pixel ml-auto flex gap-3 !text-[9px] text-[#f2c47a]">
           <Link to="/play">PLAY</Link>
           <Link to="/decks">DECKS</Link>
         </nav>
@@ -290,7 +290,7 @@ function Replay() {
                 </Button>
               )}
               {map && (
-                <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="border-2 border-[#f3973a] bg-[#0f1730] px-1 py-1 text-xs" aria-label="Speed">
+                <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="border-2 border-[#3a4a86] bg-[#0f1730] px-1 py-1 text-xs" aria-label="Speed">
                   <option value={2200}>Slow</option>
                   <option value={1400}>Normal</option>
                   <option value={700}>Fast</option>
@@ -321,7 +321,7 @@ function Replay() {
             )}
             <div className={`grid min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_320px] ${map ? "hidden" : ""}`}>
               <div className="flex min-h-0 items-start justify-center overflow-auto">
-                <div className="flex flex-col gap-1" style={{ width: "min(100%, calc((100dvh - 230px) * 0.845))" }}>
+                <div className="flex flex-col gap-1" style={{ width: "min(100%, calc((100dvh - 230px) * 0.901))" }}>
                   <Playmat state={s} owner={1} flipped onInspect={() => undefined} />
                   <Playmat state={s} owner={0} flipped={false} onInspect={() => undefined} />
                 </div>

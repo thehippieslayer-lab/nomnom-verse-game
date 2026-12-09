@@ -3784,7 +3784,7 @@ export function cardImage(c: Pick<CardDef, "art"> | undefined, size: "art" | "sm
 }
 
 /** An alternate art is drawn as its card. */
-const PIXEL_ALT: Record<number, number> = { 150: 40, 151: 31, 152: 33, 153: 3, 154: 36, 155: 23, 156: 37, 157: 18, 158: 26, 159: 45, 161: 28, 162: 1, 163: 64, 164: 42 };
+const PIXEL_ALT: Record<number, number> = { 150: 40, 151: 31, 152: 33, 153: 3, 154: 36, 155: 23, 156: 37, 157: 18, 158: 26, 159: 45, 161: 28, 163: 64, 164: 42 };
 
 /**
  * A card's hand-drawn pixel sprite (owner, 2026-12-06: "make pixel art of all the characters and cards"; "you're going
