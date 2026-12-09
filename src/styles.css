@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #12110e;
+  --color-surface: #1c1a16;
+  --color-raised: #26231e;
+  --color-fg: #efe8dc;
+  --color-muted: #a39a8c;
+  --color-subtle: #6f685c;
+  --color-line: color-mix(in oklab, var(--color-fg) 12%, transparent);
+  --color-accent: #c9c4ba;
+  --color-accent-fg: #12110e;
+  --color-danger: #b4564a;
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+}
+
+@layer base {
+  /* Keyboard focus, everywhere (GUI audit 2026-12-07, C1: no focus mark anywhere). Only for keyboard focus, so a
+     mouse click leaves no ring; the bright yellow of the game's neon reads on every panel. */
+  :focus-visible {
+    outline: 2px solid #ffe14d;
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html,
+  body,
+  #app {
+    min-height: 100%;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+}
+
+/* The table (T5): a mark rising off a card and fading. */
+@keyframes nn-float {
+  0% { transform: translateY(6px) scale(0.8); opacity: 0; }
+  15% { transform: translateY(0) scale(1.15); opacity: 1; }
+  70% { transform: translateY(-10px) scale(1); opacity: 1; }
+  100% { transform: translateY(-22px) scale(1); opacity: 0; }
+}
+/* A die tumbling in. */
+@keyframes nn-roll {
+  0% { transform: rotate(-200deg) scale(0.4); opacity: 0; }
+  60% { transform: rotate(15deg) scale(1.1); opacity: 1; }
+  100% { transform: rotate(0) scale(1); opacity: 1; }
+}
+/* A card dealt into the hand. */
+@keyframes nn-deal {
+  0% { transform: translateY(60px) scale(0.85); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+/* A badge or a count that just changed. */
+@keyframes nn-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.6); filter: brightness(1.6); }
+  100% { transform: scale(1); }
+}
+
+/* While the window is minimized or the page hidden (lib/idle.ts), only the looping decorations pause: fireflies,
+   drifting backdrops, CRT flicker, idle/hover sprites, the lit glow. Attack, KO and other one-shot animations are left
+   alone, so they do not freeze mid-blow and resume after the game has moved on. They carry on where they were when the
+   window comes back. */
+html[data-nn-lite] .nn-firefly,
+html[data-nn-lite] .nn-drift,
+html[data-nn-idle] .nn-firefly,
+html[data-nn-idle] .nn-drift,
+html[data-nn-idle] .nn-blink,
+html[data-nn-idle] .nn-lit,
+html[data-nn-idle] .nn-px-idle,
+html[data-nn-idle] .nn-px-zzz,
+html[data-nn-idle] .nn-px-dizzy,
+html[data-nn-idle] .nn-px-breathe,
+html[data-nn-idle] .nn-px-hover,
+html[data-nn-idle] .nn-crt-screen::after {
+  animation-play-state: paused !important;
+}

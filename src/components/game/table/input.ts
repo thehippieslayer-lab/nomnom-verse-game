@@ -1,0 +1,260 @@
+/**
+ * One input handler for the table (owner, 2026-12-09: "this is actually more of a keyboard/controller game"; "all the
+ * dragging and dropping and mouse tracking is making it run waaay too slow"). Keys and controller buttons become a
+ * handful of commands; the table answers each command in one place. No pointer is tracked.
+ *
+ * Bindings: a key (KeyboardEvent.key, lower case) or a controller button (the standard gamepad layout's index) per
+ * command, kept on this device; the menu edits them (`saveBindings`).
+ */
+import { useEffect, useRef } from "react";
+
+export type Command =
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "confirm"
+  | "back"
+  | "next"
+  | "prev"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomFull"
+  | "endPhase"
+  | "look"
+  | "move"
+  | "attack"
+  | "ability1"
+  | "ability2"
+  | "ability3"
+  | "ability4";
+
+/** What each command is called in the menu, in the order the menu lists them. */
+export const COMMANDS: { id: Command; name: string }[] = [
+  { id: "up", name: "Up (menus and the screen; a moving card steps up)" },
+  { id: "down", name: "Down (menus and the screen; a moving card steps down)" },
+  { id: "left", name: "Left (the screen; the previous target)" },
+  { id: "right", name: "Right (the screen; the next target)" },
+  { id: "confirm", name: "Choose" },
+  { id: "move", name: "Move (the selected card)" },
+  { id: "attack", name: "Attack (the selected card)" },
+  { id: "ability1", name: "Its 1st activated ability" },
+  { id: "ability2", name: "Its 2nd activated ability" },
+  { id: "ability3", name: "Its 3rd activated ability" },
+  { id: "ability4", name: "Its 4th activated ability" },
+  { id: "back", name: "Back / cancel" },
+  { id: "next", name: "Next card that can act" },
+  { id: "prev", name: "Previous card that can act" },
+  { id: "zoomIn", name: "Zoom in a step" },
+  { id: "zoomOut", name: "Zoom out a step" },
+  { id: "zoomFull", name: "The whole board" },
+  { id: "endPhase", name: "End the phase" },
+  { id: "look", name: "Read the card under the cursor" },
+];
+
+export type Bindings = { keys: Record<Command, string[]>; pad: Record<Command, number[]> };
+
+/** Standard gamepad: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10-11 the stick clicks, 12-15 the d-pad. */
+export const DEFAULT_BINDINGS: Bindings = {
+  keys: {
+    up: ["arrowup", "w"],
+    down: ["arrowdown", "s"],
+    left: ["arrowleft", "a"],
+    right: ["arrowright", "d"],
+    confirm: ["enter", " "],
+    back: ["escape", "backspace"],
+    next: ["e"],
+    prev: ["q"],
+    zoomIn: ["+", "="],
+    zoomOut: ["-", "_"],
+    zoomFull: ["0"],
+    endPhase: ["p"],
+    look: ["r"],
+    move: ["m"],
+    attack: ["f"],
+    ability1: ["1"],
+    ability2: ["2"],
+    ability3: ["3"],
+    ability4: ["4"],
+  },
+  pad: {
+    up: [12],
+    down: [13],
+    left: [14],
+    right: [15],
+    confirm: [0],
+    back: [1],
+    next: [5],
+    prev: [4],
+    zoomIn: [7],
+    zoomOut: [6],
+    zoomFull: [8],
+    endPhase: [9],
+    look: [11],
+    move: [2],
+    attack: [3],
+    ability1: [],
+    ability2: [],
+    ability3: [],
+    ability4: [],
+  },
+};
+
+const STORE = "nn-input";
+
+export function loadBindings(): Bindings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) ?? "null") as Partial<Bindings> | null;
+    if (!raw) return DEFAULT_BINDINGS;
+    return { keys: { ...DEFAULT_BINDINGS.keys, ...raw.keys }, pad: { ...DEFAULT_BINDINGS.pad, ...raw.pad } };
+  } catch {
+    return DEFAULT_BINDINGS;
+  }
+}
+
+export function saveBindings(b: Bindings) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(b));
+  } catch {
+    /* this visit only */
+  }
+  window.dispatchEvent(new Event("nn-input"));
+}
+
+/** The command a key press stands for, if any. Shift+Tab is "prev". */
+export function commandOfKey(b: Bindings, e: Pick<KeyboardEvent, "key" | "shiftKey">): Command | null {
+  const k = e.key.toLowerCase();
+  if (k === "tab" && e.shiftKey) return "prev";
+  for (const c of COMMANDS) if (b.keys[c.id].includes(k)) return c.id;
+  return null;
+}
+
+/** The commands the pressed buttons stand for, from the buttons down now and those down at the last look. */
+export function commandsOfPad(b: Bindings, now: boolean[], before: boolean[]): Command[] {
+  const out: Command[] = [];
+  for (const c of COMMANDS) if (b.pad[c.id].some((i) => now[i] && !before[i])) out.push(c.id);
+  return out;
+}
+
+/**
+ * Listen for commands while `on`. One keydown listener; a controller is read once a frame only while one is
+ * connected. A held d-pad direction repeats after 0.35 s, every 0.12 s.
+ */
+export function useCommands(on: boolean, handle: (c: Command, e?: KeyboardEvent) => boolean | void) {
+  const latest = useRef(handle);
+  latest.current = handle;
+  useEffect(() => {
+    if (!on) return;
+    let b = loadBindings();
+    const rebind = () => (b = loadBindings());
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as Element | null;
+      if (t?.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const c = commandOfKey(b, e);
+      if (!c) return;
+      if (latest.current(c, e) !== false) e.preventDefault();
+    };
+    let frame = 0;
+    let before: boolean[] = [];
+    const held = new Map<number, number>();
+    const poll = (t: number) => {
+      const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p && p.connected);
+      if (!pad) {
+        frame = 0;
+        return;
+      }
+      const now = pad.buttons.map((x) => x.pressed);
+      for (const c of commandsOfPad(b, now, before)) latest.current(c);
+      // A held direction repeats.
+      for (const i of [12, 13, 14, 15]) {
+        if (!now[i]) held.delete(i);
+        else if (!before[i]) held.set(i, t + 350);
+        else if (t >= (held.get(i) ?? Infinity)) {
+          held.set(i, t + 120);
+          const c = COMMANDS.find((x) => b.pad[x.id].includes(i));
+          if (c) latest.current(c.id);
+        }
+      }
+      before = now;
+      frame = requestAnimationFrame(poll);
+    };
+    const connected = () => {
+      if (!frame) frame = requestAnimationFrame(poll);
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("nn-input", rebind);
+    window.addEventListener("gamepadconnected", connected);
+    if ([...(navigator.getGamepads?.() ?? [])].some((p) => p?.connected)) connected();
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("nn-input", rebind);
+      window.removeEventListener("gamepadconnected", connected);
+      cancelAnimationFrame(frame);
+    };
+  }, [on]);
+}
+
+/**
+ * The nearest of `keys` from `from` in a direction, by where they sit on screen (read on the key press only). With no
+ * `from`, the first in reading order. Keys are `data-key` values on the table.
+ */
+export function nearestKey(keys: string[], from: string | null, dir: "up" | "down" | "left" | "right" | "next" | "prev", where: (key: string) => DOMRect | null): string | null {
+  const placed = keys.map((k) => ({ k, r: where(k) })).filter((x): x is { k: string; r: DOMRect } => !!x.r);
+  if (!placed.length) return null;
+  const mid = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  const order = [...placed].sort((a, b) => mid(a.r).y - mid(b.r).y || mid(a.r).x - mid(b.r).x);
+  const at = from ? placed.find((p) => p.k === from) : undefined;
+  if (!at) return order[0]!.k;
+  if (dir === "next" || dir === "prev") {
+    const i = order.findIndex((p) => p.k === at.k);
+    return order[(i + (dir === "next" ? 1 : order.length - 1)) % order.length]!.k;
+  }
+  const o = mid(at.r);
+  let best: { k: string; score: number } | null = null;
+  for (const p of placed) {
+    if (p.k === at.k) continue;
+    const c = mid(p.r);
+    const dx = c.x - o.x;
+    const dy = c.y - o.y;
+    const along = dir === "up" ? -dy : dir === "down" ? dy : dir === "left" ? -dx : dx;
+    const across = dir === "up" || dir === "down" ? Math.abs(dx) : Math.abs(dy);
+    if (along <= 2) continue;
+    // Straight ahead counts more than off to the side.
+    const score = along + across * 2.5;
+    if (!best || score < best.score) best = { k: p.k, score };
+  }
+  return best?.k ?? at.k;
+}
+
+/** Controller buttons by index on the standard layout, as the menu names them. */
+export const PAD_NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "L stick", "R stick", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Home"];
+
+/** A key as the menu shows it. */
+export function keyLabel(k: string): string {
+  const named: Record<string, string> = { " ": "Space", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", escape: "Esc", enter: "Enter", backspace: "Backspace", tab: "Tab" };
+  return named[k] ?? (k.length === 1 ? k.toUpperCase() : k[0]!.toUpperCase() + k.slice(1));
+}
+
+/**
+ * Bind `key` to `cmd` in slot `slot` (0: main, 1: second); `null` clears the slot. A key belongs to one command: it is
+ * taken off any other first, so two commands never answer one key.
+ */
+export function bindKey(b: Bindings, cmd: Command, slot: 0 | 1, key: string | null): Bindings {
+  const keys = { ...b.keys };
+  const k = key?.toLowerCase() ?? null;
+  if (k) for (const c of COMMANDS) keys[c.id] = keys[c.id].filter((x) => x !== k);
+  const mine = [...keys[cmd]];
+  if (k) mine[slot] = k;
+  else mine.splice(slot, 1);
+  keys[cmd] = mine.filter((x, i) => !!x && mine.indexOf(x) === i);
+  return { ...b, keys };
+}
+
+/** Bind controller button `button` to `cmd` (replacing its button); `null` clears it. One button, one command. */
+export function bindPad(b: Bindings, cmd: Command, button: number | null): Bindings {
+  const pad = { ...b.pad };
+  if (button !== null) for (const c of COMMANDS) pad[c.id] = pad[c.id].filter((x) => x !== button);
+  pad[cmd] = button === null ? [] : [button];
+  return { ...b, pad };
+}
