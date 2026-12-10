@@ -27,6 +27,8 @@ const run = (cmd, env = {}) => execSync(cmd, { stdio: "inherit", env: { ...proce
 console.log(`installers: version ${version} (${label} UTC)`);
 rmSync("release", { recursive: true, force: true });
 run("node scripts/desktop-build.mjs", { NN_VERSION: version });
-if (only !== "win") run(`npx electron-builder --linux deb --publish never '-c.deb.artifactName=NomNom-Verse-Ubuntu-${label}.\${ext}'`);
-if (only !== "linux") run(`npx electron-builder --win nsis --publish never '-c.nsis.artifactName=NomNom-Verse-Setup-${label}.\${ext}'`);
+// cmd.exe on Windows does not treat single quotes as quotes; sh would expand ${ext} inside double quotes.
+const q = process.platform === "win32" ? '"' : "'";
+if (only !== "win") run(`npx electron-builder --linux deb --publish never ${q}-c.deb.artifactName=NomNom-Verse-Ubuntu-${label}.\${ext}${q}`);
+if (only !== "linux") run(`npx electron-builder --win nsis --publish never ${q}-c.nsis.artifactName=NomNom-Verse-Setup-${label}.\${ext}${q}`);
 console.log("installers: in release/\n  " + readdirSync("release").filter((f) => !f.endsWith("-unpacked") && f !== "builder-debug.yml").join("\n  "));
