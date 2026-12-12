@@ -6,8 +6,8 @@
 /* eslint-disable react-refresh/only-export-components -- useNowPlaying is the hook for this playlist panel */
 import { CARD_BY_ID } from "@/data/cards";
 import { useEffect, useState } from "react";
-import { nowPlaying, onNowPlaying, onPlaylist, playSong, playTitleTheme, playlist, setPlaylist, skipSong } from "./audio";
-import { SONGS, TITLE_SONG, songSeconds } from "./songs";
+import { MAIN_THEME, nowPlaying, onNowPlaying, onPlaylist, playSong, playTitleTheme, playlist, setPlaylist, skipSong } from "./audio";
+import { SONGS, songSeconds } from "./songs";
 import { Popup } from "@/components/ui/Popup";
 
 const sectorName = (n: number) => CARD_BY_ID[`ks-bs-${n}`]?.name ?? `Sector ${n}`;
@@ -47,7 +47,7 @@ export function PlaylistPanel({ onClose, title = false }: { onClose: () => void;
             <p className="nn-pixel !text-[9px] text-[#ffe14d]">ON THE TITLE SCREEN</p>
             <div className="flex items-center gap-2">
               <button type="button" className={`nn-btn flex-1 !py-1 !text-[9px] ${p.title === "theme" ? "!bg-[#8bd448] !text-[#06120d]" : ""}`} onClick={playTitleTheme}>
-                ♪ {TITLE_SONG.name.toUpperCase()} THEME
+                ♪ MAIN THEME · {MAIN_THEME.artist.toUpperCase()}
               </button>
               <button type="button" className={`nn-btn flex-1 !py-1 !text-[9px] ${p.title === "playlist" ? "!bg-[#8bd448] !text-[#06120d]" : ""}`} onClick={() => setPlaylist({ title: "playlist" })}>
                 THE PLAYLIST

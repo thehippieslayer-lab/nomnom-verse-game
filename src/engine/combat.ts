@@ -25,9 +25,10 @@ export function heartlinked(s: GameState, t: Inst): Inst | undefined {
   return s.inst.find((x) => x !== t && x.owner === t.owner && IN_PLAY.has(x.loc) && sameName(card(x.cardId).name, named) && currentHearts(s, x) > 0);
 }
 
-export function heal(s: GameState, t: Inst, n: number, linked = false): void {
+export function heal(s: GameState, t: Inst, n: number, linked = false, aboveMax = false): void {
   const before = t.damage;
-  t.damage -= healTaken(s, t, n);
+  t.damage -= healTaken(s, t, n, aboveMax);
+  if (t.damage < 0) t.healedAbove = true;
   log(s, `${card(t.cardId).name} heals ${before - t.damage}.`);
   if (before > t.damage) note(s, { type: "heal", target: t.id, amount: before - t.damage });
   // Scorpion Cactus: "if that Enemy Heals, send this card to Discard."
@@ -42,7 +43,7 @@ export function heal(s: GameState, t: Inst, n: number, linked = false): void {
   const other = linked ? undefined : heartlinked(s, t);
   if (other && before > t.damage) {
     log(s, `Heartlink: ${card(other.cardId).name} heals too.`);
-    heal(s, other, before - t.damage, true);
+    heal(s, other, before - t.damage, true, aboveMax);
   }
 }
 
@@ -113,10 +114,11 @@ export function advanceCombat(s: GameState) {
         hasKeyword(s, def, "reflect") ? "reflect" : null,
         hasKeyword(s, def, "defense-release-odds") ? "release-odds" : null,
       ].filter((x): x is string => x !== null);
-      // Owner ruling 2026-11-29: with more than one DEFENSE trigger, the defending explorer orders them.
+      // More than one DEFENSE trigger: the attacking explorer orders them (rulebook p.13, Phases of Combat step 3; owner,
+      // 2026-12-11, replacing 2026-11-29's "the defending explorer").
       if (trig.length > 1) {
         cbt.order = [];
-        askDefenseOrder(s, def.owner, trig);
+        askDefenseOrder(s, atk.owner, trig);
         if (s.queue.length) return;
       } else cbt.order = trig;
     }

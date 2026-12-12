@@ -712,21 +712,47 @@ export const SONGS: Record<number, Song> = {
 
 /** The title screen: a heroic hunt in mixolydian with big toms (owner, 2026-12-05: "the main menu needs music"). */
 export const TITLE_SONG: Song = {
-  // The main theme (owner, 2026-12-06: "starts out way too slow and lacks main character energy"; 2026-12-07: "some
-  // battle vibe music for the main theme; it comes in a little hot in the menu, lead up to it a little", with "Epic
-  // Techno Battle Music: PROWESS", measured: about 130 bpm, centred on G, building from quiet to full in its first ten
-  // seconds). A battle anthem at 138 in G minor: four bars rising (kick, rolling bass, a snare roll, a sweep), then the
-  // hook with the band and the hero's lead guitar over the techno beat; a verse that leaps up the octave like a hunter
-  // charging in, a chorus soaring over VI-VII-i. "Quitting isn't in my vocabulary!" (Ralph)
-  name: "NomNom Verse", gain: 0.92, bpm: 138, root: 43, scale: MINOR, chords: [0, 5, 2, 6, 0, 5, 3, 4],
-  fill: "S.S.SsLL", groove: { roll: "..x...x.x.x...x.", rollBig: ".xxx.x.x.xxx.x.x" }, rise: true, band: "drop", riff: { verse: "A.a.Aa.aA.a.Aa.a", chorus: "A..A..D.E...E..." }, style: ["techno", "glam"],
-  lead: { wave: "sq", vol: 0.055, vib: 0.15 },
-  melody: "0 _ 4 _ 7 _ 7 8 | 9 _ 8 7 8 _ 5 _ | 4 _ 7 _ 9 _ 9 10 | 11 _ 10 9 8 _ _ _ | 7 _ 4 _ 7 _ 9 _ | 12 _ 11 10 9 _ 7 _ | 8 9 _ _ 10 _ 11 _ | 11 _ _ _ 11 12 11 10",
-  melodyB: "12 _ _ _ 11 12 _ _ | 13 _ _ _ 12 _ 11 _ | 14 _ _ _ _ _ 11 12 | 14 _ 12 _ 11 _ 9 _ | 12 _ _ 11 _ _ 12 _ | 13 _ _ _ 14 _ 15 _ | 15 _ _ _ 14 _ 11 _ | 14 _ _ _ _ _ . .",
-  chordsB: [5, 6, 0, 0, 5, 6, 4, 0],
-  bass: { wave: "tri", vol: 0.36, pattern: "0.0.0.0.0.o.4.o." },
-  layers: [{ kind: "arp", wave: "p25", vol: 0.022, oct: 2, pattern: "0123012301230123" }],
-  kit: { kick: "x.....x.x.....x.", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x.", low: "..............xx" },
+  // "Are You Ready?", the follow-up to the real NomNom main theme by Can1Live (owner, 2026-12-12: "make a new title
+  // screen version in the same style as the songs we've been making with the actual version as its base, like a follow
+  // up"). The real theme (artifacts/music-reference, measured 2026-12-12): C minor / E-flat major at about 96 bpm, quiet
+  // keys first, a build under "The world of NomNom is waiting ... Are you ready?", then the band on A-flat and C minor,
+  // turning through F minor, E-flat and B-flat. This one keeps its key, tempo and chords and starts the same way, on the
+  // keys alone; its tune is its own, an answer to the real one, and its chorus hook calls in the rhythm of "Are you
+  // ... ready?". It plays on the title screen once the real theme has ended. The battle anthem it replaces (G minor,
+  // 138, owner 2026-12-06/07) is in the history.
+  name: "Are You Ready?", gain: 1, bpm: 96, root: 36, scale: MINOR, chords: [5, 0, 5, 0, 5, 2, 5, 0],
+  intro: "pad", band: "drop", style: ["glam"],
+  // Pass 1, structure (owner, 2026-12-12: "do 5 more passes on that follow up song"): its own shape, the real theme's
+  // build kept: the keys alone, a verse with the beat, the band in the second verse, the chorus; a break that calls
+  // "Are you ... ready?" on its own between the choruses; 64 bars, 2:40.
+  form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8], ["break", 4], ["B", 8]],
+  bridge: "5 _ _ _ 7 _ _ _ | . . . . . . . . | 9 _ 7 _ 7 _ _ _ | . . . . . . . .",
+  fill: "SS.sMmL.", riff: { verse: "A..aA.a.A..aA.aa", chorus: "A...A...E...C.c." },
+  lead: { wave: "p25", vol: 0.055, vib: 0.18 },
+  // Pass 2, melody: the verse steps down through G to land on C; the chorus lifts above it, the hook "Are - you -"
+  // on A-flat and C, "rea-dy?" up to E-flat, then a climb to the top A-flat and home to C.
+  melody: "9 _ 8 7 5 _ 7 _ | 9 _ 11 _ 9 _ _ _ | 9 _ 8 7 5 _ 7 _ | 11 _ 12 11 9 _ _ _ | 12 _ 11 _ 9 _ 7 _ | 8 _ 9 _ 11 _ 9 _ | 8 _ 7 _ 5 _ 4 _ | 7 _ _ _ _ _ . .",
+  melodyB: "12 _ _ _ 14 _ _ _ | 16 _ 14 _ 14 _ _ _ | 12 _ _ _ 14 _ _ _ | 18 _ 16 _ 14 _ _ _ | 17 _ _ _ 14 _ 12 _ | 16 _ 15 _ 13 _ 11 _ | 12 _ 14 _ 16 _ 19 _ | 18 _ _ _ 14 _ . .",
+  // Pass 3, harmony and bass: the chorus moves on its third bar (B-flat under the hook's second call) rather than sitting
+  // on A-flat three bars; its own bass line drives in pushed eighths and octaves under the hook.
+  chordsB: [5, 5, 6, 0, 3, 2, 5, 0],
+  bass: { wave: "tri", vol: 0.34, pattern: "0.00.0o.0.0.4.o." },
+  bassB: "00.0o.0.00.0o.4.",
+  layers: [{ kind: "pad", wave: "tri", vol: 0.028 }, { kind: "arp", wave: "p12", vol: 0.018, oct: 2, pattern: "0120312003120213" }],
+  // Pass 4, drums: the verse keeps a plain backbeat under the keys; the chorus doubles the snare with a clap, with
+  // an extra clap before the second, a low tom answering the hook; its own tuning, a little low and heavy.
+  kit: { kick: "x.....x...x.....", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x." },
+  kitB: { kick: "x.x...x.x.x...x.", snare: "....x.......x...", clap: "....x.....x.x...", hat: "xxx.xxx.xxx.xxx.", low: "..............x." },
+  kitTune: 0.92,
+  // Pass 5, mix (recorded whole and measured, 2026-12-12): intro -32 dB, the keys' verse -23, the band's verses -19,
+  // the choruses -18.2 (above every verse, level with the Sector songs: Zoe's Garage -18.2 whole), the breaks -23 (the
+  // call alone), the outro -24; peaks -3 dBFS.
+  // Pass 5, texture: a crowd shouting back on the hook's last beat in the chorus, and a war horn on the chorus's first
+  // bar: the explorers answering "Are you ready?" and heading out.
+  foley: [
+    { sound: "hey", at: "............x...", every: 2, offset: 1, parts: ["B"], vol: 0.8 },
+    { sound: "warHorn", at: "x...............", every: 8, parts: ["B"], vol: 0.6, bar: 0 },
+  ],
 };
 
 

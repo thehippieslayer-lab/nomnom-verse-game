@@ -1,0 +1,163 @@
+/* The title screen's opening (TitleIntro.tsx). Every move is transform or opacity (owner, 2026-12-09: redraw as
+   little as possible); the layers are laid out once. */
+.nn-ti {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #05040a;
+  overflow: hidden;
+  cursor: pointer;
+  transition: opacity 0.55s ease;
+}
+.nn-ti-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.nn-ti-stage {
+  position: absolute;
+  inset: 0;
+}
+/* The picture is square: it covers the window, its middle kept. */
+.nn-ti-sky,
+.nn-ti-cliffs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* In a wide window the square picture is cut top and bottom: keep its cliffs. */
+  object-position: 50% 82%;
+  will-change: transform, opacity;
+}
+.nn-ti-sky {
+  opacity: 0;
+}
+.nn-ti-glow {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: min(70vw, 70vh);
+  height: min(70vw, 70vh);
+  margin: calc(min(70vw, 70vh) / -2) 0 0 calc(min(70vw, 70vh) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 225, 0.95) 0%, rgba(255, 214, 140, 0.55) 35%, rgba(255, 180, 120, 0) 70%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.nn-ti-logo {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: min(62vw, 62vh);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 10px 0 rgba(20, 8, 30, 0.35));
+  will-change: transform, opacity;
+}
+.nn-ti-line1,
+.nn-ti-lines2 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40%;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.nn-ti-line1 {
+  font-size: clamp(26px, 4.6vw, 56px);
+  line-height: 1.15;
+  padding: 0 6vw;
+  color: #fff6e6;
+  text-shadow: 0 3px 0 #2a1033, 0 0 18px rgba(40, 10, 60, 0.6);
+}
+.nn-ti-word {
+  display: inline-block;
+  margin: 0 0.18em;
+  opacity: 0;
+}
+.nn-ti-are,
+.nn-ti-ready {
+  margin: 0;
+  opacity: 0;
+  color: #fff6e6;
+  text-shadow: 0 4px 0 #2a1033, 0 0 22px rgba(40, 10, 60, 0.6);
+}
+.nn-ti-are {
+  font-size: clamp(30px, 5.4vw, 64px);
+}
+.nn-ti-ready {
+  font-size: clamp(54px, 11vw, 140px);
+  color: #ff4a3d;
+  -webkit-text-stroke: 3px #1a0612;
+}
+.nn-ti-flash {
+  position: absolute;
+  inset: 0;
+  background: #fffaf0;
+  opacity: 0;
+  pointer-events: none;
+}
+.nn-ti-credit,
+.nn-ti-skip {
+  position: absolute;
+  bottom: 18px;
+  margin: 0;
+  font-size: 10px !important;
+  color: #fff6e6;
+  text-shadow: 0 2px 0 #1a0612;
+  opacity: 0;
+}
+.nn-ti-credit {
+  left: 18px;
+}
+.nn-ti-skip {
+  right: 18px;
+}
+
+/* PRESS ANY BUTTON: the logo small and still, the line blinking. */
+.nn-ti-gate {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+.nn-ti-gate-logo {
+  width: min(34vw, 34vh);
+  opacity: 0.9;
+}
+.nn-ti-press {
+  font-size: 14px !important;
+  color: #fff6e6;
+  animation: nn-ti-blink 1.1s steps(2, jump-none) infinite;
+}
+.nn-ti-gate-credit {
+  position: absolute;
+  bottom: 18px;
+  font-size: 9px !important;
+  color: rgba(255, 246, 230, 0.6);
+}
+@keyframes nn-ti-blink {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.15;
+  }
+}
+
+/* The menu's logo answers each later "Are you ready?" (TitleLogo). */
+.nn-title-logo {
+  width: clamp(220px, 34vw, 380px);
+  filter: drop-shadow(0 8px 0 rgba(20, 8, 30, 0.35));
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nn-ti-press {
+    animation: none;
+  }
+}

@@ -24,6 +24,10 @@ import { SCENARIOS } from "@/engine/scenarios";
 import { explain, stat, total } from "@/engine/stats";
 import type { GameAction, GameState, GearRole, Inst, Phase, StatKey } from "@/engine/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Playmat } from "@/components/game/Playmat";
+import { AttackLayer } from "@/components/game/table/AttackLayer";
+import { fxFor, type Fx } from "@/components/game/table/useMatch";
+import { useFlip } from "@/components/game/table/useFlip";
 
 /** The board as it was set up, the actions played on it since, and where play stands now. */
 type Run = { start: GameState; actions: GameAction[]; state: GameState };
@@ -223,6 +227,12 @@ export function Sandbox() {
   const [out, setOut] = useState<{ title: string; text: string } | null>(null);
   const [testName, setTestName] = useState("");
   const s = run.state;
+  // The board as the table draws it, with the same effects as each action plays (owner, 2026-12-07: does the sandbox
+  // have "all the same visual effects the main board does?"; 2026-12-10: match them).
+  const [fx, setFx] = useState<Fx[]>([]);
+  const fxSeq = useRef(0);
+  const matsRef = useRef<HTMLDivElement>(null);
+  useFlip(matsRef, s, true);
 
   useEffect(() => setRun(load()), []);
   useEffect(() => {
@@ -295,6 +305,13 @@ export function Sandbox() {
     const next = Kernel.apply(s, a);
     if (next === s) return setNote("rejected: " + JSON.stringify(a));
     setNote(describeAction(s, a));
+    // The sandbox sees everything, so its own state is the view the marks are read from.
+    const marks = fxFor(s, next, next, () => ++fxSeq.current);
+    if (marks.length) {
+      setFx((f) => [...f, ...marks]);
+      const keys = new Set(marks.map((m) => m.key));
+      setTimeout(() => setFx((f) => f.filter((m) => !keys.has(m.key))), 2200);
+    }
     push({ ...run, actions: [...run.actions, a], state: next });
   }
 
@@ -514,6 +531,14 @@ export function Sandbox() {
               <p className="text-[10px] text-muted">Lane A: A's Party walks → here, B's Nomsters stand in B's Sectors</p>
             </div>
           </FitWidth>
+        </Panel>
+
+        <Panel title="On the table" right={<span className="text-xs text-muted">the board as /play draws it, with its effects</span>}>
+          <div ref={matsRef} className="mx-auto flex w-full max-w-[900px] flex-col gap-1">
+            <Playmat state={s} owner={1} flipped onInspect={setPick} fx={fx} />
+            <Playmat state={s} owner={0} flipped={false} onInspect={setPick} fx={fx} />
+          </div>
+          <AttackLayer fx={fx} anim cardOf={(id) => s.inst.find((x) => x.id === id)?.cardId} />
         </Panel>
 
         <div className="grid gap-3 lg:grid-cols-2">

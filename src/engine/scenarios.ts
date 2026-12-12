@@ -4,6 +4,7 @@
  * put the cards where they meet, give the test the actions, and assert what the face or ruling says.
  */
 import type { Scenario } from "./scenario.ts";
+import { AI_BOARDS } from "./aiboards.ts";
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -23,6 +24,12 @@ export const SCENARIOS: Scenario[] = [
       ],
     },
     B: { party: [{ card: "Amos Saurus", id: "amos" }], nomsters: [{ card: "Peanut the Runt", id: "peanut", at: "B S1" }] },
+  },
+  {
+    name: "Cosmic Banishment with one Champion left",
+    about: "Cosmic Banishment (106): Release an Ally you control to K.O. target Nomster with Calling Cost 3 or higher. Ralph is A's last Party member and A has no Nomster: releasing the last Party member is not allowed (ruling 2026-12-05), so the Event cannot be played. Found by the keyboard playtest, 2026-12-10.",
+    A: { party: [{ card: "Ralph Branch", id: "ralph", at: "A S2" }], hand: ["Cosmic Banishment"] },
+    B: { party: [{ card: "Amos Saurus", id: "amos" }], nomsters: [{ card: "Grand Azura", id: "azura", at: "B S2" }] },
   },
   {
     name: "Peanut destroys the Item holding Roland-1 up",
@@ -254,6 +261,8 @@ export const SCENARIOS: Scenario[] = [
     },
     B: { party: [{ card: "Amos Saurus", id: "amos" }] },
   },
+  // The boards that judge the AI (aiboards.ts), loadable in the sandbox too.
+  ...AI_BOARDS.map((b) => b.scenario),
 ];
 
 export const scenarioNamed = (name: string): Scenario => {

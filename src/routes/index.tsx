@@ -6,6 +6,8 @@ import { CARD_BY_ID } from "@/data/cards";
 import { FULL_ART_NUMBERS, fullArt } from "@/data/fullArt";
 import { loreLines } from "@/components/lore/LoreBook";
 import { unlockAudio } from "@/components/game/table/audio";
+import { TitleIntro, TitleLogo } from "@/components/title/TitleIntro";
+import { introSeen } from "@/components/title/cues";
 import { PlaylistPanel, useNowPlaying } from "@/components/game/table/Playlist";
 import { ControlsPanel } from "@/components/game/table/Controls";
 import { LESSONS, STAGE_NAME, lessonsDone } from "@/components/game/table/tutorial";
@@ -17,7 +19,7 @@ export const Route = createFileRoute("/")({ component: Title });
 
 type Level = "easy" | "normal" | "hard";
 const LEVELS: { id: Level; label: string; about: string }[] = [
-  { id: "easy", label: "EASY", about: "Plays the first thing that makes progress." },
+  { id: "easy", label: "EASY", about: "Plays like a new player: reads its cards, one play at a time, no plan." },
   { id: "normal", label: "NORMAL", about: "Weighs every move it could make." },
   { id: "hard", label: "HARD", about: "Looks ahead to your next turn." },
 ];
@@ -101,6 +103,9 @@ function Title() {
   // The playlist on the title screen (owner, 2026-12-06): the backdrop follows the song while one plays.
   const [music, setMusicOpen] = useState(false);
   const [controls, setControls] = useState(false);
+  // The opening, once a visit (owner, 2026-12-12): the real theme and the title picture.
+  const [intro, setIntro] = useState(false);
+  useEffect(() => setIntro(!introSeen()), []);
   const song = useNowPlaying();
   const shown = song ?? sector;
   useEffect(() => {
@@ -137,6 +142,7 @@ function Title() {
   const item = "nn-btn flex w-full items-center justify-center !py-3 text-center";
   return (
     <div className="nn-retro flex min-h-dvh flex-col overflow-clip">
+      {intro && <TitleIntro onDone={() => setIntro(false)} />}
       <RegionBackdrop region={regionOf(shown)} sector={shown} />
       {music && <PlaylistPanel onClose={() => setMusicOpen(false)} title />}
       <button type="button" onClick={() => (unlockAudio(), setMusicOpen(true))} className="nn-btn !px-3 !py-2 !text-[10px]" style={{ position: "fixed", right: 12, top: 12, left: "auto", width: "auto", zIndex: 60 }} title="Choose the music">
@@ -148,12 +154,9 @@ function Title() {
       </button>
       <Showcase />
       <main className="nn-layer mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 p-4">
-        {/* The logo, as NomNom writes it: fat red comic letters, VERSE! in a burst (owner, 2026-12-05: the vibe). */}
-        <h1 className="mb-6 mt-4 flex -rotate-[4deg] flex-col items-center leading-[0.85]" aria-label="NomNom Verse">
-          <span className="nn-chrome text-[clamp(64px,13vw,128px)]">NOMNOM</span>
-          <span className="nn-burst mt-3 rotate-[6deg]">
-            <span className="nn-shout block text-[clamp(28px,5vw,52px)]">VERSE!</span>
-          </span>
+        {/* The logo, the owner's own picture (2026-12-12), cut from the title art; it answers the theme's "Are you ready?". */}
+        <h1 className="mb-2 mt-2 flex flex-col items-center" aria-label="NomNom Verse">
+          <TitleLogo />
         </h1>
         <p className="nn-pixel nn-neon-acid rounded-[3px] bg-[#04060d]/85 px-2 py-1 !text-[9px]">STAGE ▸ {(REGIONS.find((r) => r.id === regionOf(shown))?.name ?? "").toUpperCase()} · {(CARD_BY_ID[`ks-bs-${shown}`]?.name ?? "").toUpperCase()}</p>
         <LoreWhisper />

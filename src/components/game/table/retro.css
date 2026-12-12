@@ -959,6 +959,34 @@
   transition: filter 200ms;
 }
 .nn-picking .nn-land { filter: brightness(0.75); }
+/* Choosing a target (owner, 2026-12-10: targets chosen at the slot cards): every card it can land on wears a TARGET tag,
+   the one under the cursor names the action, and the rest dim further. Drawn by style rules only, no redraw. */
+.nn-aiming .nn-picking [data-kind="card"]:not(.nn-tgt):not(.nn-sel) { filter: brightness(0.35) saturate(0.4); }
+.nn-aiming [data-kind="card"].nn-tgt::after {
+  content: "TARGET";
+  position: absolute;
+  /* The pointed-at glow (.nn-lit::after) uses this layer too: the tag keeps its own size, place and look. */
+  inset: auto;
+  width: auto;
+  height: auto;
+  left: 50%;
+  /* On the card's bottom edge, clear of the name strip above it (owner, 2026-12-10). */
+  bottom: 0;
+  animation: none;
+  opacity: 1;
+  transform: translate(-50%, 50%);
+  z-index: 3;
+  padding: 2px 4px;
+  border-radius: 2px;
+  background: #8bd448;
+  color: #04060d;
+  box-shadow: 0 0 0 1px #04060d, 1px 1px 0 #04060d;
+  font-family: "Press Start 2P", monospace;
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .nn-picking .nn-space:not(.nn-space-on) .nn-pit { opacity: 0.5; }
 @media (prefers-reduced-motion: reduce) {
   .nn-tgt { animation: none; }

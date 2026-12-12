@@ -70,7 +70,8 @@ export function checkState(s: GameState, total: number, a?: GameAction): Violati
   }
   for (const i of s.inst) {
     const name = card(i.cardId).name;
-    if (i.damage < 0) bad("damage never negative", name);
+    // Below 0 only as hearts healed above the maximum by an effect that allows it (owner, 2026-12-10).
+    if (i.damage < 0 && !i.healedAbove) bad("damage never negative, unless healed above the maximum", name);
     if (i.ap < 0) bad("AP never negative", name);
     if (settled && heartsLeft(s, i) <= 0) bad("a body at 0 hearts never survives", name);
     // A Dino Döka the Wild takes as a Companion is its own text's, not a Utility slot.
@@ -97,6 +98,33 @@ export function checkState(s: GameState, total: number, a?: GameAction): Violati
     const body = ["champion", "nomster", "relic", "transformation"].includes(c.type);
     const unset = c.callingCost == null || (body && c.hearts == null && !c.xStats?.includes("hearts")) || ((c.type === "champion" || c.type === "nomster") && c.baseAP == null);
     if (unset) bad("no card with an unset stat is Callable", c.name);
+  }
+  return out;
+}
+
+/**
+ * Rules over one action, before and after (2026-12-10, rules from the owner's rulings, checked independently of the
+ * legal list so a wrong offer is caught): a Party goes from members to none only through KOs, or a member's own printed
+ * line Releasing it (owner rulings 2026-12-05: releasing your last Party member is not allowed, found broken by the
+ * keyboard playtest through Cosmic Banishment; 2026-12-10: Sir Nameless's "REST: Release this card" still happens).
+ */
+export function checkStep(before: GameState, after: GameState, a: GameAction): Violation[] {
+  const out: Violation[] = [];
+  const settled = !after.queue.length && !after.stack.length;
+  for (const p of [0, 1] as const) {
+    const was = before.inst.filter((i) => i.owner === p && i.loc === "party").length;
+    const now = after.inst.filter((i) => i.owner === p && i.loc === "party").length;
+    if (!settled || was === 0 || now > 0) continue;
+    const kos = (after.events ?? []).some((e) => e.type === "ko" && before.inst.some((i) => i.id === e.target && i.owner === p && i.loc === "party"));
+    // A member's own printed line may Release it even when it is the last (owner ruling 2026-12-10: Sir Nameless, "REST:
+    // Release this card", is Released and his explorer loses); another card's cost may not (Cosmic Banishment).
+    const gone = before.inst.filter((i) => i.owner === p && i.loc === "party" && !after.inst.some((x) => x.id === i.id && x.loc === "party"));
+    // Its own line used in this action, or still resolving from an earlier one (The Poji King's Inspiration asks where
+    // to place the Token first; its "if 1, Release this card" comes as that choice is answered).
+    const ownLine =
+      (after.events ?? []).some((e) => e.type === "ability" && gone.some((i) => i.id === e.who)) ||
+      before.stack.some((j) => gone.some((i) => i.id === j.self));
+    if (!kos && !ownLine) out.push({ rule: "a Party is emptied only by KOs", detail: `${after.players[p]!.name} after ${JSON.stringify(a)}` });
   }
   return out;
 }
@@ -128,6 +156,7 @@ export function playChecked(setup: MatchSetup, maxSteps: number, seed: number): 
         break;
       }
       acts.push(a);
+      violations.push(...checkStep(s, n, a));
       s = n;
       steps++;
       violations.push(...checkState(s, total, a));

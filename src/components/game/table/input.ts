@@ -22,6 +22,7 @@ export type Command =
   | "zoomFull"
   | "endPhase"
   | "look"
+  | "area"
   | "move"
   | "attack"
   | "ability1"
@@ -50,6 +51,7 @@ export const COMMANDS: { id: Command; name: string }[] = [
   { id: "zoomFull", name: "The whole board" },
   { id: "endPhase", name: "End the phase" },
   { id: "look", name: "Read the card under the cursor" },
+  { id: "area", name: "Jump to the next area: your hand, your field, the Sectors, their field" },
 ];
 
 export type Bindings = { keys: Record<Command, string[]>; pad: Record<Command, number[]> };
@@ -70,6 +72,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     zoomFull: ["0"],
     endPhase: ["p"],
     look: ["r"],
+    area: ["t"],
     move: ["m"],
     attack: ["f"],
     ability1: ["1"],
@@ -91,6 +94,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     zoomFull: [8],
     endPhase: [9],
     look: [11],
+    area: [10],
     move: [2],
     attack: [3],
     ability1: [],
@@ -257,4 +261,36 @@ export function bindPad(b: Bindings, cmd: Command, button: number | null): Bindi
   if (button !== null) for (const c of COMMANDS) pad[c.id] = pad[c.id].filter((x) => x !== button);
   pad[cmd] = button === null ? [] : [button];
   return { ...b, pad };
+}
+
+/**
+ * The areas of the table the area key jumps between (owner, 2026-12-10: "Add a button to quick toggle between field
+ * sections and your hand. On keyboard/controller you need to be able to easily move to different areas of the board
+ * to read sectors and look at opponents cards in play"), in the order it visits them.
+ */
+export type Area = "hand" | "mine" | "sectors" | "theirs";
+export const AREAS: { id: Area; name: string }[] = [
+  { id: "hand", name: "HAND" },
+  { id: "mine", name: "YOURS" },
+  { id: "sectors", name: "SECTORS" },
+  { id: "theirs", name: "THEIRS" },
+];
+
+/** The area a key on the table is in: a card in hand, a Sector, or a card in play (yours or theirs). */
+export function areaOf(key: string | null, isMine: (instId: string) => boolean): Area | null {
+  if (!key) return null;
+  if (key.startsWith("hand:")) return "hand";
+  if (key.startsWith("sector:")) return "sectors";
+  if (key.startsWith("inst:")) return isMine(key.slice(5)) ? "mine" : "theirs";
+  return null;
+}
+
+/** The area after `from` that has anything in it (the first such when `from` is none), or null when all are empty. */
+export function nextArea(from: Area | null, has: (a: Area) => boolean): Area | null {
+  const at = from ? AREAS.findIndex((a) => a.id === from) : -1;
+  for (let k = 1; k <= AREAS.length; k++) {
+    const a = AREAS[(at + k) % AREAS.length]!.id;
+    if (has(a)) return a;
+  }
+  return null;
 }

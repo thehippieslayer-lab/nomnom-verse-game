@@ -27,9 +27,13 @@ export function damageTaken(
   return { amount: afterToughSkin(raw, genes(s, t), opts.piercing) };
 }
 
-/** before-heal. */
-export function healTaken(s: GameState, t: Inst, n: number): number {
+/**
+ * before-heal: how much of a Heal lands. It stops at the card's maximum hearts (owner, 2026-12-10), unless an effect
+ * says so: the Heal itself (`aboveMax`), or a line on the card ("heal-above-max"), lets it go above as extra hearts.
+ */
+export function healTaken(s: GameState, t: Inst, n: number, aboveMax = false): number {
   if (hasKeyword(s, t, "cannot-be-healed")) return 0;
+  if (aboveMax || hasKeyword(s, t, "heal-above-max")) return Math.max(0, n);
   return Math.max(0, Math.min(n, t.damage));
 }
 

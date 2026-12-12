@@ -21,6 +21,33 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 export type Fx = { key: number; kind: "damage" | "heal" | "ko" | "roll" | "attack" | "gene" | "slayer" | "equip" | "stat" | "level"; target?: string; amount?: number; by?: string; cardId?: string; gene?: string; stat?: StatKey; role?: string };
 
 /** An Event just played, shown large over the board for a moment (owner, 2026-12-05: "I didn't see that Tag Team was played"). */
+/**
+ * The marks one action leaves on the board, as the viewer may see them: damage, heals, KOs, dice, Attacks, genes and
+ * SLAYER from its events (K13; `nextView` is the viewer's view of `next`), then what changed on the cards they can see (an Item equipped, a stat raised or lowered,
+ * a Level-Up). One handler for the table and the card sandbox, so both show the same effects.
+ */
+export function fxFor(cur: GameState, next: GameState, nextView: GameState, nextKey: () => number): Fx[] {
+  const marks = (nextView.events ?? []).flatMap((e: GameEvent): Fx[] => {
+    const key = nextKey();
+    if (e.type === "damage") return [{ key, kind: "damage", target: e.target, amount: e.amount }];
+    if (e.type === "heal") return [{ key, kind: "heal", target: e.target, amount: e.amount }];
+    if (e.type === "ko") return [{ key, kind: "ko", target: e.target, cardId: e.cardId }];
+    if (e.type === "roll") return [{ key, kind: "roll", amount: e.value }];
+    if (e.type === "attack") return [{ key, kind: "attack", target: e.target, by: e.attacker }];
+    if (e.type === "gene") return [{ key, kind: "gene", target: e.who, gene: e.gene }];
+    if (e.type === "slayer") return [{ key, kind: "slayer", target: e.target, by: e.by }];
+    return [];
+  });
+  const shown = new Set(nextView.inst.map((i) => i.id));
+  for (const c of changes(cur, next)) {
+    if (!shown.has(c.target)) continue;
+    const key = nextKey();
+    if (c.kind === "equip") marks.push({ key, kind: "equip", target: c.target, cardId: c.cardId, role: c.role });
+    else if (c.kind === "stat") marks.push({ key, kind: "stat", target: c.target, stat: c.key, amount: c.delta });
+    else marks.push({ key, kind: "level", target: c.target, amount: c.level });
+  }
+  return marks;
+}
 export type Played = { key: number; who: 0 | 1; cardId: string };
 
 /** How long a played Event stays up, and holds the AI's next move, at speed 1. */
@@ -106,26 +133,7 @@ export function useMatch(initial: () => GameState, human: 0 | 1 = 0, startPaused
       // What the human may see of this action's events.
       const nextView = Kernel.view(next, human);
       const seen = nextView.events ?? [];
-      const marks = seen.flatMap((e: GameEvent): Fx[] => {
-        const key = ++seq.current;
-        if (e.type === "damage") return [{ key, kind: "damage", target: e.target, amount: e.amount }];
-        if (e.type === "heal") return [{ key, kind: "heal", target: e.target, amount: e.amount }];
-        if (e.type === "ko") return [{ key, kind: "ko", target: e.target, cardId: e.cardId }];
-        if (e.type === "roll") return [{ key, kind: "roll", amount: e.value }];
-        if (e.type === "attack") return [{ key, kind: "attack", target: e.target, by: e.attacker }];
-        if (e.type === "gene") return [{ key, kind: "gene", target: e.who, gene: e.gene }];
-        if (e.type === "slayer") return [{ key, kind: "slayer", target: e.target, by: e.by }];
-        return [];
-      });
-      // What changed on the cards the human can see: an Item equipped, a stat raised or lowered, a Level-Up.
-      const shown = new Set(nextView.inst.map((i) => i.id));
-      for (const c of changes(cur, next)) {
-        if (!shown.has(c.target)) continue;
-        const key = ++seq.current;
-        if (c.kind === "equip") marks.push({ key, kind: "equip", target: c.target, cardId: c.cardId, role: c.role });
-        else if (c.kind === "stat") marks.push({ key, kind: "stat", target: c.target, stat: c.key, amount: c.delta });
-        else marks.push({ key, kind: "level", target: c.target, amount: c.level });
-      }
+      const marks = fxFor(cur, next, nextView, () => ++seq.current);
       if (marks.length) {
         setFx((f) => [...f, ...marks]);
         const keys = new Set(marks.map((m) => m.key));
@@ -224,7 +232,8 @@ export function useMatch(initial: () => GameState, human: 0 | 1 = 0, startPaused
         }
       };
       w.addEventListener("message", onMsg);
-      w.postMessage({ id, level, state, budgetMs: 900, weights: weights.current });
+      // Hard thinks up to 2 s a decision (owner, 2026-12-10: "a couple seconds of thinking is not bad, blindly acting without thought is a worse opponent").
+      w.postMessage({ id, level, state, budgetMs: 2000, weights: weights.current });
       return () => {
         clearTimeout(fallback);
         w.removeEventListener("message", onMsg);

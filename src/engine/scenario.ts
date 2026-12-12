@@ -56,6 +56,8 @@ export type Side = {
   /** Five Sectors, S1 (the centre of the table) first. Default: the starter deck's. */
   sectors?: string[];
   boss?: string;
+  /** Damage on the Boss (a hurt Boss a Food-buffed Attack can finish). */
+  bossDamage?: number;
   party?: Body[];
   nomsters?: Body[];
   /** Relics under a Sector ("A S2"). */
@@ -195,7 +197,7 @@ export function buildScenario(sc: Scenario): GameState {
     const bc = card(bossId);
     s.inst.push({
       id: newId(undefined, `${p.name} boss`),
-      cardId: bossId, owner, loc: "boss", slot: 0, space: 0, hearts: bc.hearts ?? 0, damage: 0, ap: bc.baseAP ?? 0,
+      cardId: bossId, owner, loc: "boss", slot: 0, space: 0, hearts: bc.hearts ?? 0, damage: side.bossDamage ?? 0, ap: bc.baseAP ?? 0,
       resting: false, level: 0, stunned: false, gear: [], attackedThisTurn: false, attacksDeclared: 0, enteredThisTurn: false,
     });
     for (const r of side.relics ?? []) {

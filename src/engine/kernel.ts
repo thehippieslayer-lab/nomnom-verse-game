@@ -40,6 +40,8 @@ function stable(s: GameState): string {
     moving: s.moving,
     moveSteps: s.moveSteps,
     moveFrom: s.moveFrom,
+    moveLinePending: s.moveLinePending,
+    moveAllow: s.moveAllow,
   });
 }
 

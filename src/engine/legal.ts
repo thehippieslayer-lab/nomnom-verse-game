@@ -210,8 +210,8 @@ export function turnActions(s: GameState): GameAction[] {
     // Rulebook p.8: a Boss remains in its Final Sector.
     if (cardActions && a.ap > 0 && moveOf(s, a) > 0 && a.loc !== "boss" && !hasFlag(s, a, "no-move")) {
       const spaces = moveSpaces(s, a);
-      // Where a Sector's MOVE line applies, the Move is declared first and its spaces chosen after the line resolves.
-      // Elsewhere nothing happens in between, so one action does both.
+      // Where a Sector's MOVE line applies (it resolves when the Move resolves, rulebook p.15, owner ruling 2026-12-11),
+      // the Move is declared, then spent a space at a time, the line resolving at the first step.
       // A Move is declared, then spent a space at a time (owner, 2026-12-09). Where no Sector's MOVE line applies, a
       // straight walk to a space and a stop there is also offered as one action (what the AI and a click use).
       if (spaces.length) acts.push({ type: "declare_move", instId: a.id });
@@ -280,13 +280,21 @@ export function turnActions(s: GameState): GameAction[] {
  * the phase's own lane, and any Item, Equipped or Packed (owner ruling 2026-12-05). Never the last Party member
  * (owner ruling 2026-12-05).
  */
+/**
+ * May this body be Released? Never the last member of its explorer's Party (owner ruling 2026-12-05), whether by the
+ * Release ability or by a card's "Release an Ally" (Cosmic Banishment); a Boss never. One check for every Release.
+ */
+export function canReleaseBody(s: GameState, i: Inst): boolean {
+  if (i.loc === "boss") return false;
+  return !(i.loc === "party" && partyOf(s, i.owner).length <= 1);
+}
+
 function releases(s: GameState, me: 0 | 1, acts: GameAction[]) {
-  const party = partyOf(s, me);
   for (const body of s.inst) {
     if (body.owner !== me) continue;
     if (body.loc !== "party" && body.loc !== "nomster") continue;
     const ownPhase = (s.phase === "party" && body.loc === "party") || (s.phase === "nomster" && body.loc === "nomster");
-    if (ownPhase && !(body.loc === "party" && party.length <= 1)) acts.push({ type: "release", instId: body.id });
+    if (ownPhase && canReleaseBody(s, body)) acts.push({ type: "release", instId: body.id });
     const seenRel = new Set<string>();
     for (const g of releasable(body, me)) {
       if (seenRel.has(g.cardId)) continue;
@@ -353,8 +361,9 @@ export function pickPool(s: GameState, who: 0 | 1, e: Extract<Effect, { do: "pic
         return !!at && i.owner !== who && i.loc === "party" && sectorsApart(s, i, at) === 1;
       case "ally":
         return i.owner === who;
+      // "Release an Ally you control": only a body that may be Released (never the last Party member).
       case "own-body":
-        return i.owner === who && i.loc !== "boss";
+        return i.owner === who && canReleaseBody(s, i);
       case "party-ally":
         return i.owner === who && i.loc === "party";
       case "nomster":
@@ -401,7 +410,9 @@ export function movesTaken(s: GameState, m: Inst): number {
 
 /** Move points left in a declared Move: the card's move where it stands, less the steps taken (owner, 2026-12-09). */
 export function movePointsLeft(s: GameState, m: Inst): number {
-  return Math.max(0, moveAt(s, m, m.space) - movesTaken(s, m));
+  // The move fixed where the Move started (owner ruling 2026-12-11); a move held at 0 (Purreocelium) still ends it.
+  const allow = s.moving === m.id && s.moveAllow !== undefined ? s.moveAllow : moveAt(s, m, m.space);
+  return hasFlag(s, m, "move-zero") ? 0 : Math.max(0, allow - movesTaken(s, m));
 }
 
 /** Where a card's Move may take it this step: forward or back along its Lane, up to its move. `taken`: steps already spent. */
@@ -415,9 +426,12 @@ export function moveSpaces(s: GameState, a: Inst, taken = 0): number[] {
   // each step the card's move is read where it stands, so entering a Sector that lowers it (The Dark and Deep's -2 to
   // Non-Water Locals) cuts the walk short at once. A step is taken while the steps so far are fewer than that move.
   // Rulebook p.10: a Move goes forward or backward. Nothing moves back to the Entrance.
+  // The move is the one it has where the Move starts, for the whole Move (owner ruling 2026-12-11, replacing the
+  // 2026-12-06 reading at each step): a Sector's bonus applies from the Sector it leaves.
+  const allow = hasFlag(s, a, "move-zero") ? 0 : s.moving === a.id && s.moveAllow !== undefined ? s.moveAllow : moveAt(s, a, from);
   for (const dir of from >= 0 ? [1, -1] : [1]) {
     let at = from;
-    for (let steps = taken; steps < moveAt(s, a, at); ) {
+    for (let steps = taken; steps < allow; ) {
       at += dir;
       steps++;
       if (at > hi || at < 0) break;

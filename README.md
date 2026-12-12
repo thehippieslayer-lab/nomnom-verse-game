@@ -20,4 +20,4 @@ npm run online:build && npm run online   # the online server
 
 This repository holds the released game only, one commit per release. Development happens elsewhere.
 
-Last release: 2026-12-09.
+Last release: 2026-12-12.

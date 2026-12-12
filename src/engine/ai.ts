@@ -16,12 +16,14 @@
  */
 import { bossSpace, sectorOf, sectorsApart } from "./board.ts";
 import { Kernel } from "./kernel.ts";
-import { card } from "../data/cards.ts";
+import { card, CARDS } from "../data/cards.ts";
 import { currentHearts, genesOf, isChampion, powerOf, rival } from "./query.ts";
 import { canHit, reflexInRange, targets } from "./reach.ts";
 import { readOnly, stat } from "./stats.ts";
 import { PARTY_SLOTS, type GameAction, type GameState, type Inst } from "./types.ts";
 import { HIDDEN } from "./view.ts";
+import { deckContents, mechanicsOf, sheetOf, type Family } from "./know.ts";
+import { dealGuess } from "./guess.ts";
 import { STARTER_DECKS } from "../data/deckbook.ts";
 import { describeAction } from "./debug.ts";
 
@@ -70,7 +72,7 @@ function swapsIn(id: string): boolean {
 }
 
 /** Switches for measuring one version of the AI against another (scripts/ai-match.ts); play uses the defaults. */
-export const TUNE = { gearByCost: true, plan: true, lasting: true, reachThreat: true, wipeGuard: true, ambush: true, enabled: false, bait: false, restThreat: true, clear: true, bold: true, style: true, reflex: true, chain: true, holdTag: true, urgent: false, phaseAhead: true };
+export const TUNE = { gearByCost: true, plan: true, lasting: true, reachThreat: true, wipeGuard: true, ambush: true, enabled: false, bait: false, restThreat: true, clear: true, bold: true, style: true, reflex: true, chain: true, holdTag: true, urgent: false, phaseAhead: true, fullThreat: false, bossReach: false, ambushAll: true, xpWorth: false, walkStops: false, restBonus: false, relics: true, knowDeck: true, xpBuys: true, gearMechs: true, backline: true, builtPush: false, spare: true, guessOpp: false, plan5: true, smartReply: false };
 
 /**
  * How the AI's own deck wins (the owner, 2026-12-04: "the Amos deck has tankier, slower Champions and fast Nomsters;
@@ -99,6 +101,7 @@ export function styleOf(s: GameState, me: 0 | 1): "champions" | "nomsters" | nul
  */
 const BOLD_RISK = 0.55;
 const BOLD_PUSH = 1.6;
+const BUILT_PUSH = 3;
 
 /**
  * What a Nomster Called next to a card can deal it at once, by the DP its explorer has free: 1 DP buys about a Bugadon
@@ -115,8 +118,134 @@ const AMBUSH = [0, 2, 6, 8];
 function gearWorth(i: Inst): number {
   if (!TUNE.gearByCost) return 2 * i.gear.length;
   let v = 0;
-  for (const g of i.gear) v += g.cardId === HIDDEN ? 2 : 1.3 + 1.25 * (card(g.cardId).callingCost ?? 0);
+  // A second copy of the same Item on one card adds nothing unless the Item gives stats, which stack (owner,
+  // 2026-12-11: "you only need one med kit on a party member at a time"); Hard put both Med-kits on Zoe, whose Genius
+  // makes them cheaper, until a copy was worth next to nothing.
+  const had = new Set<string>();
+  for (const g of i.gear) {
+    if (g.cardId === HIDDEN) {
+      v += 2;
+      continue;
+    }
+    const again = had.has(g.cardId) && !mechanicsOf(g.cardId).some((m) => m.family === "stats");
+    had.add(g.cardId);
+    v += again ? 0.3 : 1.3 + 1.25 * (card(g.cardId).callingCost ?? 0);
+  }
+  // What its Items do later, each mechanic once: a second Med-kit gives the same heal, nothing more, and neither does
+  // one on a card that has that line already (the owner, 2026-12-10: "Ralph's level 3 is basically a med kit").
+  if (TUNE.gearMechs) v += laterWorth(i.gear.map((g) => g.cardId), i.cardId, i.level);
   return v;
+}
+
+const XP_BUYS_SHARE = 0.6;
+/** The best a Level-Up `xp` can pay for brings, beyond the XP it costs (0 if none). */
+function xpOption(s: GameState, me: 0 | 1, xp: number, W: Readonly<Weights>): number {
+  let best = 0;
+  for (const i of s.inst) {
+    if (i.owner !== me || i.loc !== "party" || i.level >= 3) continue;
+    const c = card(i.cardId);
+    const cost = c.callingCost ?? 99;
+    if (cost > xp) continue;
+    const gain = levelWorth(i.cardId, i.level + 1, W, s.players[me]!.deck) - W.xp * cost;
+    if (gain > best) best = gain;
+  }
+  return best;
+}
+/** A card a Search brings, by its mechanics: an Item as gear (its cost) and the stats it gives; any other by its cost. */
+function cardWorth(name: string, W: Readonly<Weights>): number {
+  const c = CARDS_BY_NAME.get(name);
+  if (!c) return 0;
+  let v = W.gear * (1.3 + 1.25 * (c.callingCost ?? 0));
+  for (const m of mechanicsOf(c.id)) if (m.family === "stats" && /power\+/.test(m.tag)) v += W.partyPower * Number(/(\d+)/.exec(m.says)?.[1] ?? 1);
+  return v;
+}
+const CARDS_BY_NAME = new Map(CARDS.map((c) => [c.name, c] as const));
+/** What reaching `level` is worth to a card, from the mechanics that level brings (know.ts): one table, by family. */
+const levelCache = new Map<string, number>();
+function levelWorth(cardId: string, level: number, W: Readonly<Weights>, deck: string[]): number {
+  // Worked out once per card, level and weights, and whether the card a Search names is still in the deck.
+  const brings = mechanicsOf(cardId).find((m) => m.level === level && m.brings)?.brings;
+  const key = `${cardId}:${level}:${W.level},${W.partyPower},${W.partyHearts},${W.hand}:${brings ? deck.some((id) => id !== HIDDEN && card(id).name === brings) : ""}`;
+  const hit = levelCache.get(key);
+  if (hit !== undefined) return hit;
+  const v = levelWorthNow(cardId, level, W, deck);
+  levelCache.set(key, v);
+  return v;
+}
+function levelWorthNow(cardId: string, level: number, W: Readonly<Weights>, deck: string[]): number {
+  const mechs = mechanicsOf(cardId).filter((m) => m.level === level);
+  if (!mechs.length && !(card(cardId).abilities ?? []).some((a) => a.level === level)) return 0;
+  let v = W.level;
+  for (const m of mechs) {
+    const n = Number(/([+-]?\d+)/.exec(m.says)?.[1] ?? 1);
+    v += m.family === "stats" ? (/power/.test(m.tag) ? W.partyPower : /hearts/.test(m.tag) ? W.partyHearts : 0.8) * Math.abs(n)
+      : m.family === "search" ? (m.brings ? (deck.some((id) => id !== HIDDEN && card(id).name === m.brings) ? cardWorth(m.brings, W) : 0) : 4)
+      : m.family === "draw" ? W.hand * Math.abs(n)
+      : m.family === "heal" ? 2
+      : m.family === "protect" ? 3
+      : 1.5;
+  }
+  return v;
+}
+
+/**
+ * What a card's mechanics are worth beyond what a play-forward sees (owner, 2026-12-10: the AI must know what each card
+ * does; a Med-kit on Vincen and Zoe before the push, so they recover along the way). Stats show in the score already, and
+ * a turn's play shows what is used now; a heal, a protection, more reach or cards pay off on later turns. One worth per
+ * family, worked out once per card from its mechanics (know.ts). `TUNE.gearMechs`.
+ */
+const LATER: Partial<Record<Family, number>> = { heal: 2.5, protect: 2, reach: 1.5, draw: 1, search: 1.5, xp: 1.5, control: 1 };
+const laterCache = new Map<string, number>();
+/** Two lines do the same when they are the same mechanic at the same time ("heal" as a 1 AP action). */
+const sameLine = (m: { tag: string; when: string }) => `${m.tag}@${m.when.replace("while equipped", "always")}`;
+function laterWorth(cardIds: string[], bearer: string, level: number): number {
+  if (!cardIds.length) return 0;
+  const key = `${bearer}:${level}:${cardIds.length === 1 ? cardIds[0]! : [...cardIds].sort().join("|")}`;
+  const hit = laterCache.get(key);
+  if (hit !== undefined) return hit;
+  let v = 0;
+  // What the bearer does already, at its level.
+  const seen = new Set<string>(bearer === HIDDEN ? [] : mechanicsOf(bearer).filter((m) => (m.level ?? 0) <= level).map(sameLine));
+  for (const id of cardIds) {
+    if (id === HIDDEN) continue;
+    for (const m of mechanicsOf(id)) {
+      // A line that works as the Item leaves (a Food's RELEASE) is used once, when the play-forward plays it: not later.
+      if (m.when === "on RELEASE" || seen.has(sameLine(m))) continue;
+      seen.add(sameLine(m));
+      v += LATER[m.family] ?? 0;
+    }
+  }
+  laterCache.set(key, v);
+  return v;
+}
+
+const BACKLINE_HOLD = 0.25;
+const backlineCache = new Map<string, boolean>();
+/** A card whose heal reaches the Party, or any Ally, from wherever it stands (not as it leaves play): the support. */
+function isBackline(cardId: string): boolean {
+  let b = backlineCache.get(cardId);
+  if (b === undefined) {
+    b = cardId !== HIDDEN && mechanicsOf(cardId).some((m) => m.family === "heal" && (m.who === "party" || m.who === "any-ally") && !/on (KO|RELEASE|RETURN)/.test(m.when));
+    backlineCache.set(cardId, b);
+  }
+  return b;
+}
+
+/**
+ * Normal's and Hard's nerve (owner, 2026-12-11: "Normal is too easy to beat, it is overly cautious and doesn't move in to
+ * end the game … holds back all it's party members most of the time, relies on Nomsters to win games"): the road to the
+ * enemy Boss counts `push` times, the danger to its own cards `risk` times. Easy is left as it is.
+ */
+// Measured 2026-12-11 against Easy, 30 starter games each (Normal's wins, turns a game): risk 1: 15, 47.8; push 2: 20,
+// 44.9; risk 0.5: 27, 31.7; push 2 risk 0.5: 23, 32.0; push 3 risk 0.5: 23, 34.7; risk 0.5 with TUNE.builtPush: 23, 33.5;
+// risk 0.3: 27, 24.1. Boards at risk 0.5 and 0.3: 100 of 100.
+export const NERVE = { push: 1, risk: 0.3 };
+
+const SPARE_LOSS = 0.35;
+/** Another card of the same name in its owner's hand (as that explorer sees it). */
+function spareInHand(s: GameState, i: Inst): boolean {
+  const name = card(i.cardId).name;
+  return s.players[i.owner]!.hand.some((id) => id !== HIDDEN && card(id).name === name);
 }
 
 /** Each explorer's carry: the Party member with the most put into it (levels, Items, Power), if any has some. */
@@ -240,7 +369,12 @@ export function evaluate(s: GameState, me: 0 | 1, parts?: Map<string, number>, f
 }
 
 function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats?: Partial<Record<keyof Weights, number>>): number {
-  const W = weightsFor(s.stage);
+  const base = weightsFor(s.stage);
+  const W = easyEye
+    ? { ...base, riskMine: 0, riskTheirs: 0 }
+    : NERVE.push !== 1 || NERVE.risk !== 1
+      ? { ...base, progress: base.progress * NERVE.push, riskMine: base.riskMine * NERVE.risk }
+      : base;
   // `feats`, when given, receives the board as the things the weights multiply (score = the sum of weight × feature):
   // what training fits.
   const fa = feats ? (k: keyof Weights, v: number) => (feats[k] = (feats[k] ?? 0) + v) : null;
@@ -263,8 +397,22 @@ function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats
   // Off for now (TUNE.bait): half-way measured 2026-12-04 it won 7 of 20 as Ralph against the first AI (10 before) and
   // 7-5 head-to-head with 8 of 20 games unfinished (stalls). To work on: it needs the push to the Boss as well.
   const baitPlan = s.stage === 1 && TUNE.bait;
+  // Party members that are not the support, per explorer (TUNE.backline).
+  const pushers = [0, 0];
+  if (TUNE.backline) for (const i of s.inst) if (i.loc === "party" && !isBackline(i.cardId)) pushers[i.owner]!++;
   const carry = baitPlan ? carryOf(s) : [null, null];
   for (const i of s.inst) {
+    // `TUNE.relics` (2026-12-10, the owner: the AI must know what all its cards do): a Relic in play is worth what an
+    // Item is (by its Calling Cost), while it stands. Before, only the XP spent on it counted, so the AI never Called one
+    // (scripts/ai-cards.ts: every Item and Nomster played, no Relic). What it does beyond that the play-forward sees.
+    if (i.loc === "relic" && TUNE.relics) {
+      const sign = i.owner === me ? 1 : -1;
+      const v = currentHearts(s, i) > 0 ? W.gear * (1.3 + 1.25 * (card(i.cardId).callingCost ?? 0)) : 0;
+      fa?.("gear", sign * (v / W.gear));
+      score += sign * v;
+      add?.(`card:${i.id}`, sign * v);
+      continue;
+    }
     if (!BODY.has(i.loc)) continue;
     const sign = i.owner === me ? 1 : -1;
     const hl = Math.max(0, currentHearts(s, i));
@@ -296,14 +444,21 @@ function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats
       // A deck of strong, fast Champions pushes with them early; one of tanky, slow Champions lets them come on steadily.
       const style = deckStyle[i.owner];
       const ready = style === "champions" ? Math.max(0.5, built) : style === "nomsters" ? built * 0.5 : built;
-      const push = s.stage === 1 && TUNE.bold ? 1 + (BOLD_PUSH - 1) * ready : 1;
+      // `TUNE.builtPush` (owner, 2026-12-11: "It should push the boss once its party is leveled and equipped, that's when
+      // the real fighting happens"): in every stage a Party member's road counts up to BUILT_PUSH times as it is built.
+      const push = s.stage === 1 && TUNE.bold ? 1 + (BOLD_PUSH - 1) * ready : TUNE.builtPush && !easyEye ? 1 + (BUILT_PUSH - 1) * built : 1;
       // The road grows in worth as the match goes on, up to 3× (unbounded, by turn 100 every Move outweighed a level or a
       // Rest, and stalled games never ended; scripts/ai-why.ts, 2026-12-04).
       // Urgent (owner, 2026-12-05: a Basics game at the table runs 10 to 30 turns; the AI's ran 70 as Ralph, its Party
       // camped a step short of the enemy Nomsters Resting for XP it could not hold): the road gains worth faster, to 6×.
       const late = TUNE.bold && s.stage === 1 ? (TUNE.urgent ? Math.min(6, 1 + s.turn / 10) : Math.min(3, 1 + s.turn / URGENCY)) : 1 + s.turn / URGENCY;
-      v += (push * W.progress * late * (i.space + 1)) / Math.max(1, end + 1);
-      fa?.("progress", (sign * push * late * (i.space + 1)) / Math.max(1, end + 1));
+      // `TUNE.backline` (owner, 2026-12-10, the Amos deck: "push with Gordon and Amos while holding Chikinhead back for
+      // the Party heal"): a Party member whose heal reaches the Party or any Ally from where it stands (know.ts) is the
+      // support. While two others can push, its own road counts for a quarter: it stays behind the pushers. With one other
+      // it pushes too (the owner, 2026-12-11: "chicken head is a good pusher with amos if gordon isn't drawn").
+      const hold = TUNE.backline && pushers[i.owner]! >= 2 && isBackline(i.cardId) ? BACKLINE_HOLD : 1;
+      v += (hold * push * W.progress * late * (i.space + 1)) / Math.max(1, end + 1);
+      fa?.("progress", (sign * hold * push * late * (i.space + 1)) / Math.max(1, end + 1));
       if (i.resting) {
         v -= W.restingCost;
         fa?.("restingCost", -sign);
@@ -325,7 +480,12 @@ function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats
   for (const p of s.players) {
     const sign = p.id === me ? 1 : -1;
     const hv = handValue(s, p.id, p.hand);
-    score += sign * (W.xp * p.xp + W.dp * p.dpFree + W.hand * hv);
+    // `TUNE.xpWorth` (2026-12-10, the owner: "Getting 4 XP for one rest gives you a lot of resources"): XP is what Levels
+    // and Calls are bought with, worth half again as much (an extra XP at a Sector's Rest outweighs a few spaces more).
+    score += sign * ((TUNE.xpWorth ? 1.5 : 1) * W.xp * p.xp + W.dp * p.dpFree + W.hand * hv);
+    // `TUNE.xpBuys` (2026-12-10): XP held is worth what it can buy, a share of the best Level-Up it pays for (read from
+    // the card's next-level mechanics, know.ts), so XP made now counts for the Level-Up it brings next turn.
+    if (TUNE.xpBuys && p.id === me) score += sign * XP_BUYS_SHARE * xpOption(s, me, p.xp, W);
     fa?.("xp", sign * p.xp);
     fa?.("dp", sign * p.dpFree);
     fa?.("hand", sign * hv);
@@ -341,10 +501,13 @@ function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats
   // Party. With Genetics on (Tough Skin, Quick Reflex, Defense Mechanism, Long Range…) that count misleads, and with
   // Sector effects it did not help: those stages keep the simple one (measured 2026-12-04: 7 of 32 against it in the
   // full game, 14 of 31 with Sectors).
-  const plain = s.stage === 1;
+  // `TUNE.fullThreat` (2026-12-10): the same count in every stage, re-measured after its fixes of 2026-12-04 (losses
+  // as Ralph in the full game: a Champion Rested beside the Boss, another ambushed by a Bugadon Called next to it).
+  const plain = s.stage === 1 || TUNE.fullThreat;
   const reachThreat = plain && TUNE.reachThreat;
   const wipeGuard = plain && TUNE.wipeGuard;
-  const ambush = plain && TUNE.ambush;
+  // `TUNE.ambushAll` (2026-12-10): the ambush alone in every stage (a Bugadon Called next to Zoe lost a full game).
+  const ambush = (plain || TUNE.ambushAll) && TUNE.ambush;
   const partySize = [0, 0];
   for (const i of s.inst) if (i.loc === "party" && currentHearts(s, i) > 0) partySize[i.owner]!++;
   // What the explorer playing now can still deal each enemy this turn, with the AP its cards have left. An enemy that
@@ -378,7 +541,10 @@ function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats
     if (!reachThreat) {
       for (const t of targets(now, e)) {
         if (!BODY.has(t.loc)) continue;
-        threat.set(t.id, (threat.get(t.id) ?? 0) + powerOf(now, e, t));
+        // `TUNE.bossReach` (2026-12-10): a Boss Attacks once for each AP it has (Ralph Rested beside Asterex, 2 AP and 6
+        // Power, and fell to two Attacks: the simple count had it as one).
+        const times = TUNE.bossReach && e.loc === "boss" ? Math.max(1, stat(calm, e, "ap")) : 1;
+        threat.set(t.id, (threat.get(t.id) ?? 0) + times * powerOf(now, e, t));
         // Quick Reflex (the owner, 2026-12-04: "Ralph has Quick Reflexes, he's a threat even if he just stands within
         // range"): whoever Attacks a card with it from within its range is struck first on an even roll, so a card that
         // could Attack it is in danger too, half the defender's Power.
@@ -448,6 +614,10 @@ function evaluateNow(s: GameState, me: 0 | 1, parts?: Map<string, number>, feats
     const mine = t.owner === me;
     const w = mine ? (s.active === me ? 0.8 : 1) : s.active === me ? 0.5 : 0.3;
     let lost = t.loc === "boss" ? Math.min(thr, hl) * 4 : thr >= hl ? 0.5 * (value.get(id) ?? 0) : 0.4 * thr;
+    // `TUNE.spare` (owner, 2026-12-11: "your first Vincen is about to get KO'd, but you have another Vincen in hand it
+    // doesn't matter that much"; Resting the Party makes the XP to Level the new one back up fast): a Party member of
+    // `me`'s with another copy in `me`'s hand is a smaller loss. Only its own hand: the other one is not seen.
+    if (TUNE.spare && t.loc === "party" && t.owner === me && spareInHand(s, t)) lost *= SPARE_LOSS;
     // The whole Party KO'd loses the match (rulebook p.6): a Party member in danger counts for more the fewer there are.
     if (wipeGuard && t.loc === "party" && thr >= hl) lost *= baitPlan ? (partySize[t.owner] === 1 ? 2 : 1) : 1 + 1.5 / Math.max(1, partySize[t.owner]!);
     // Bold is for the Party pushing to the Boss. Nomsters keep their caution: a bold Nomster walked out into the open
@@ -516,6 +686,8 @@ export function settle(s: GameState, me: 0 | 1, depth: number): GameState {
 }
 
 /** Actions whose result rides on a die, sampled more than once. */
+const DICE_RUNS = 6;
+const DICE_FOLLOW_RUNS = 4;
 function dicey(a: GameAction): boolean {
   return a.type === "attack" || a.type === "activate" || a.type === "sector_activate" || a.type === "call_event";
 }
@@ -535,7 +707,56 @@ function restAfter(s: GameState, a: GameAction, me: 0 | 1): number {
   }
   const rest = legal.find((x) => x.type === "rest" && x.instId === a.instId);
   const next = rest && tryApply(s, rest);
-  return next ? evaluate(settle(next, me, 0), me) : -Infinity;
+  if (!next) return -Infinity;
+  return evaluate(settle(next, me, 0), me) + restBonusWorth(s, next, a.instId, me);
+}
+
+/** How much more than plain XP each extra XP of a Rest is worth (TUNE.restBonus). */
+const REST_BONUS = 1.5;
+
+/**
+ * A Rest that earns more XP than the card's own (its Calling Cost): a Sector's or an Item's bonus (owner, 2026-12-10:
+ * Level Ralph up and Rest him in Hunger's Edge Lumber Co. rather than push on; "getting 4 XP for one rest gives you a
+ * lot of resources"). The extra XP counts again, REST_BONUS times, on top of what the position gives it.
+ */
+function restBonusWorth(before: GameState, after: GameState, id: string, me: 0 | 1): number {
+  if (!TUNE.restBonus) return 0;
+  const i = before.inst.find((x) => x.id === id);
+  if (!i || i.owner !== me || i.loc !== "party") return 0;
+  const made = after.players[me]!.xp - before.players[me]!.xp;
+  const extra = made - (card(i.cardId).callingCost ?? 0);
+  return extra > 0 ? REST_BONUS * weightsFor(before.stage).xp * extra : 0;
+}
+
+/**
+ * A declared Move weighed at every space it could stop on, each followed by that card's Rest if that is better (owner,
+ * 2026-12-10: Level Ralph up, then walk into Hunger's Edge Lumber Co. and Rest there; with the Move pool a Move is
+ * declare, steps, stop, and walking to the far end of it hid every Sector on the way). `s` is the position after the
+ * declaration; the best stop's worth comes back, or -Infinity when it cannot be weighed.
+ */
+function walkStops(s: GameState, a: GameAction, me: 0 | 1): number {
+  if (!("instId" in a) || s.moving !== a.instId) return -Infinity;
+  let top = -Infinity;
+  let at: GameState = s;
+  for (let k = 0; k < 8 && at.moving === a.instId && decider(at) === me; k++) {
+    let legal: GameAction[];
+    try {
+      legal = Kernel.legal(at);
+    } catch {
+      break;
+    }
+    const stop = legal.find((x) => x.type === "end_move");
+    const stopped = stop && tryApply(at, stop);
+    if (stopped) {
+      const end = settle(stopped, me, 0);
+      top = Math.max(top, evaluate(end, me), restAfter(end, a, me));
+    }
+    const step = legal.find((x) => x.type === "move" && x.instId === a.instId && advances(at, x));
+    const on = step && tryApply(at, step);
+    if (!on) break;
+    at = on;
+  }
+  return top;
 }
 
 /** A small cost on doing something rather than moving on, so equal positions end the phase instead of churning. */
@@ -551,7 +772,9 @@ function scored(s: GameState, legal: GameAction[], me: 0 | 1, depth: number, rng
   const out: { action: GameAction; score: number; after: GameState | null; base: number; then?: GameAction }[] = [];
   const plan = !!rng && TUNE.plan;
   for (const a of legal) {
-    const runs = rng && dicey(a) ? 3 : 1;
+    // Six rolls of a move that rides on a die (owner, 2026-12-11: most rolls are 50:50 or 1 in 3, "if evens", "on a 1
+    // or 6"): with three, a 50:50 came out all one way a quarter of the time.
+    const runs = rng && dicey(a) ? DICE_RUNS : 1;
     let sum = 0;
     let ok = 0;
     let after: GameState | null = null;
@@ -564,8 +787,9 @@ function scored(s: GameState, legal: GameAction[], me: 0 | 1, depth: number, rng
       const next = tryApply(from, a);
       if (!next) continue;
       const end = settle(next, me, depth);
-      // Whatever a card does, it can Rest after: every line of play is weighed as if it ends that way.
-      const e = Math.max(evaluate(end, me), restAfter(end, a, me));
+      // Whatever a card does, it can Rest after: every line of play is weighed as if it ends that way. A Move, at every
+      // space it could stop on (TUNE.walkStops).
+      const e = Math.max(evaluate(end, me), restAfter(end, a, me), TUNE.walkStops && a.type === "declare_move" ? walkStops(next, a, me) : -Infinity);
       if (!after) {
         after = end;
         base = e;
@@ -639,12 +863,21 @@ function bestFollow(s: GameState, first: GameAction, me: 0 | 1, rng: Rng, before
     // A second Move by the card that just Moved is the same Move made longer: the first step already weighed those.
     if ((b.type === "move" || b.type === "warp") && (first.type === "move" || first.type === "warp") && b.instId === mover) continue;
     if (++n > 16) break;
-    const runs = dicey(b) ? 2 : 1;
+    const runs = dicey(b) ? DICE_FOLLOW_RUNS : 1;
     let sum = 0;
     let ok = 0;
     for (let r = 0; r < runs; r++) {
       const next = tryApply({ ...s, seed: Math.floor(rng() * 2 ** 31) }, b);
       if (!next) continue;
+      // A Move after the first step, at every space it could stop on (TUNE.walkStops): Level up, then Move, then Rest.
+      if (TUNE.walkStops && b.type === "declare_move") {
+        const w = walkStops(next, b, me);
+        if (w > -Infinity) {
+          sum += w;
+          ok++;
+          continue;
+        }
+      }
       let end = settle(next, me, 0);
       // An Attack plan is the same Attack again while the card has AP and the target stands (the owner's Tag Team play:
       // a fresh Champion beside the Boss Attacks with all its AP, not once).
@@ -683,6 +916,30 @@ export function pickAi(s: GameState): GameAction | null {
   return scoreActions(s, legal)[0]!.action;
 }
 
+
+/**
+ * What `me` plays forward on: its view, with its own deck's contents known (owner, 2026-12-10: the AI players "need to
+ * know all the cards in their decks"). An explorer built their deck and has seen every card that left it, so they know
+ * what is left in it, never its order: the contents go in sorted, and a play-forward that draws gets a guess. Before
+ * (`TUNE.knowDeck` off) the deck was all face down, and a Search from the deck (Ralph's Lvl.1 Search & Call, New
+ * Discovery) could not be planned for.
+ */
+export function mind(s: GameState, me: 0 | 1): GameState {
+  const v = Kernel.view(s, me);
+  if (TUNE.knowDeck) {
+    // Shuffled with the AI's own dice (never the real order): a draw in a play-forward is a fair pick of what is left.
+    // (Sorted, every draw was the first card by number, Ralph Branch: draws looked like free Champions.)
+    const deck = deckContents(s, me);
+    const rng = rngFrom((s.turn * 2654435761) ^ (s.log.length * 40503) ^ (me + 7));
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [deck[i], deck[j]] = [deck[j]!, deck[i]!];
+    }
+    v.players[me]!.deck = deck;
+  }
+  return v;
+}
+
 /** Every legal action with the score A1 gives it, best first (for the sandbox and for tuning). */
 export function scoreActions(s: GameState, legal = Kernel.legal(s)): { action: GameAction; score: number; then?: GameAction }[] {
   const me = decider(s);
@@ -690,7 +947,7 @@ export function scoreActions(s: GameState, legal = Kernel.legal(s)): { action: G
   const v0 = Kernel.view(s, me);
   deckStyle = [styleOf(v0, 0), styleOf(v0, 1)];
   // Everything it weighs comes from its view. The view hides the seed; its dice are its own.
-  const v = Kernel.view(s, me);
+  const v = mind(s, me);
   const rng = rngFrom((s.turn * 7919) ^ (s.log.length * 104729) ^ (me + 1));
   v.seed = Math.floor(rng() * 2 ** 31);
   // The actions are the real state's; the view offers the same ones to `me`.
@@ -714,6 +971,10 @@ function quick(s: GameState): GameAction | null {
   if (legal.length === 1) return legal[0]!;
   const pass = legal.find((a) => a.type === "pass_combat" || a.type === "pass_response");
   if (pass && !s.queue.length) return pass;
+  // Both sides as A1 really plays (TUNE.smartReply): its two-step plans and its dice weighed, so Hard tests a move
+  // against the reply it will meet, not a weaker one (owner, 2026-12-11: Hard "needs to be smarter than normal, not just
+  // braver ... able to out play normal"). Off: one move deep, one roll.
+  if (TUNE.smartReply && MAIN.has(s.phase) && quiet(s)) return best(s, legal, decider(s), 0, rngFrom(s.seed ^ (s.log.length * 2654435761))).action;
   return best(s, legal, decider(s), 0, null).action;
 }
 
@@ -739,12 +1000,72 @@ function playout(s: GameState, me: 0 | 1, cap = 120): number {
  * as the time budget allows, and picks the best average. Elsewhere (a Response, a pick, setup) it plays as A1. Like A1
  * it reads only its view: the other hand stays unknown in the play-forward, so the other side plays from the board.
  */
+/**
+ * Hard's plan, up to PLAN_DEPTH of its own moves ahead (owner, 2026-12-11: Hard should "push hard and fast, plan 5 moves
+ * in advance using all card data in the deck and in play"). A beam search over its own turn: from each board kept it
+ * tries every legal move (fights and walks played out, settle), scores the board each leaves, and keeps the PLAN_BEAM
+ * best; a line may also stop early. The best plans, whole, are what the play-forwards then test against the reply.
+ */
+const PLAN_DEPTH = 5;
+const PLAN_BEAM = 4;
+const PLAN_CAP = 60;
+type Plan = { steps: GameAction[]; score: number };
+export function planAhead(v: GameState, me: 0 | 1, rng: () => number): Plan[] {
+  let beam: { s: GameState; steps: GameAction[]; score: number }[] = [{ s: v, steps: [], score: evaluate(v, me) }];
+  const done: Plan[] = [];
+  for (let d = 0; d < PLAN_DEPTH && beam.length; d++) {
+    const next: typeof beam = [];
+    for (const b of beam) {
+      if (b.s.winner !== null || decider(b.s) !== me || b.s.active !== me || !MAIN.has(b.s.phase)) continue;
+      let legal: GameAction[];
+      try {
+        legal = Kernel.legal(b.s);
+      } catch {
+        continue;
+      }
+      for (const a of legal) {
+        if (a.type === "pass_phase" && d > 0) continue;
+        const from = dicey(a) ? { ...b.s, seed: Math.floor(rng() * 2 ** 31) } : b.s;
+        const after = tryApply(from, a);
+        if (!after) continue;
+        const end = settle(after, me, 0);
+        const score = Math.max(evaluate(end, me), restAfter(end, a, me));
+        next.push({ s: end, steps: [...b.steps, a], score });
+      }
+    }
+    // The best PLAN_BEAM lines for each first move, so a move that pays only later (a Boss's +1 Power for the turn,
+    // then its Rest to free the lock, then the Attack) is not cut before its payoff; PLAN_CAP lines in all.
+    next.sort((x, y) => y.score - x.score);
+    const kept = new Map<string, number>();
+    beam = next.filter((b) => {
+      const k = JSON.stringify(b.steps[0]);
+      const n = kept.get(k) ?? 0;
+      if (n >= PLAN_BEAM) return false;
+      kept.set(k, n + 1);
+      return true;
+    }).slice(0, PLAN_CAP);
+    for (const b of beam) done.push({ steps: b.steps, score: b.score });
+  }
+  // The best plan for each first move.
+  const byFirst = new Map<string, Plan>();
+  for (const p of done.sort((x, y) => y.score - x.score)) {
+    const k = JSON.stringify(p.steps[0]);
+    if (!byFirst.has(k)) byFirst.set(k, p);
+  }
+  return [...byFirst.values()];
+}
+
+/** How much better a play-forward average must be to overrule A1's choice. */
+const HARD_MARGIN = 1.5;
+
 export function pickHard(s: GameState, budgetMs = 900, width = 4): GameAction | null {
   return hardChoice(s, budgetMs, width).action;
 }
 
+type HardOut = { action: GameAction | null; tried: { action: GameAction; avg: number }[]; ranked?: { action: GameAction; score: number; then?: GameAction }[] };
+
 /** A2's choice and how its candidates did in the playouts (their average score), best first. */
-function hardChoice(s: GameState, budgetMs = 900, width = 4): { action: GameAction | null; tried: { action: GameAction; avg: number }[]; ranked?: { action: GameAction; score: number; then?: GameAction }[] } {
+function hardChoice(s: GameState, budgetMs = 900, width = 4): HardOut {
   const legal = Kernel.legal(s);
   if (!legal.length) return { action: null, tried: [] };
   if (legal.length === 1) return { action: legal[0]!, tried: [] };
@@ -754,32 +1075,66 @@ function hardChoice(s: GameState, budgetMs = 900, width = 4): { action: GameActi
     return { action: ranked[0]?.action ?? null, tried: [], ranked };
   }
   const ranked = scoreActions(s, legal);
-  const top = ranked.slice(0, width).map((r) => ({ ...r, sum: 0, n: 0 }));
-  if (top.length < 2) return { action: ranked[0]?.action ?? null, tried: [], ranked };
-  const v = Kernel.view(s, me);
+  const top: { action: GameAction; score: number; then?: GameAction; plan?: GameAction[]; sum: number; n: number }[] = ranked.slice(0, width).map((r) => ({ ...r, sum: 0, n: 0 }));
+  const v = mind(s, me);
   const rng = rngFrom((s.turn * 31337) ^ (s.log.length * 7919) ^ 0x2a);
   const t0 = now();
+  // The five-move plans (TUNE.plan5): A1's candidates carry the plan that starts with them; the best plan's first move
+  // joins them when A1 did not rank it.
+  // The plan adds a first move A1 did not rank only where its whole plan clearly beats A1's best (by HARD_MARGIN), as
+  // a combo does; A1's own candidates play on as before (carrying the plan on them too cut short lines A1 finishes:
+  // Zoe's three Attacks on a Bugadon, 0 of 2 with the guessed hands).
+  if (TUNE.plan5) {
+    // Like with like: the plan that starts with A1's best move, as the planner scores it.
+    const plans = planAhead(v, me, rng);
+    const k0 = JSON.stringify(top[0]?.action);
+    const bar = (plans.find((p) => JSON.stringify(p.steps[0]) === k0)?.score ?? plans[0]?.score ?? Infinity) + HARD_MARGIN;
+    for (const p of plans.slice(0, 3)) {
+      const k = JSON.stringify(p.steps[0]);
+      if (p.score <= bar || top.some((r) => JSON.stringify(r.action) === k)) continue;
+      top.push({ action: p.steps[0]!, score: p.score, plan: p.steps, sum: 0, n: 0 });
+    }
+  }
+  if (top.length < 2) return { action: top[0]?.action ?? ranked[0]?.action ?? null, tried: [], ranked };
   for (let round = 0; round < 64 && (round === 0 || now() - t0 < budgetMs); round++) {
+    // One deal and one seed a round for every candidate, so they are compared on the same luck (their averages were
+    // too noisy to compare when each drew its own: a 15-point swing on the Bugadon board).
+    const seeded = { ...v, seed: Math.floor(rng() * 2 ** 31) };
+    // Their hand dealt from what Hard guesses is left in their deck (guess.ts, TUNE.guessOpp): a new deal each round.
+    const from = TUNE.guessOpp ? dealGuess(seeded, me === 0 ? 1 : 0, rng) : seeded;
     for (const r of top) {
-      const from = { ...v, seed: Math.floor(rng() * 2 ** 31) };
-      const next = tryApply(from, r.action);
+      let next = tryApply(from, r.action);
       if (!next) continue;
+      // The plan's next move too, where A1 made one (Level up, then step into the Lumber Co. and Rest): the quick moves of a
+      // play-forward look one move ahead and would not find it (the Lumber Co. board: 0 of 2 at Hard without it).
+      if (r.plan) {
+        // The whole plan, as far as it goes on this round's dice.
+        for (const a of r.plan.slice(1)) {
+          if (decider(next) !== me) break;
+          const on = tryApply(settle(next, me, 0), a);
+          if (!on) break;
+          next = on;
+        }
+      } else if (r.then && decider(next) === me) next = tryApply(next, r.then) ?? next;
       r.sum += playout(settle(next, me, 0), me);
       r.n++;
     }
   }
-  // The best average; A1's order breaks ties (and stands where a play-forward failed).
+  // The best average; A1's order breaks ties (and stands where a play-forward failed). A1's choice stands unless another
+  // beats it by HARD_MARGIN: with a few play-forwards each, their averages are noisy, and a small edge from them overrode
+  // a plan A1 sees whole (Level up, step into the Lumber Co., Rest there: 0 of 2 at Hard on its board).
   let pick = top[0]!;
-  for (const r of top) if (r.n && (!pick.n || r.sum / r.n > pick.sum / pick.n + 1e-9)) pick = r;
+  const avg = (r: typeof pick) => r.sum / r.n;
+  for (const r of top) if (r !== top[0] && r.n && (!pick.n || avg(r) > avg(pick) + (pick === top[0] ? HARD_MARGIN : 1e-9))) pick = r;
   const tried = top.filter((r) => r.n).map((r) => ({ action: r.action, avg: r.sum / r.n })).sort((x, y) => y.avg - x.avg);
   return { action: pick.action, tried, ranked };
 }
 
-/** A3: the three levels. Easy is the first AI, Normal is A1, Hard is A2. */
+/** A3: the three levels (owner, 2026-12-11). Easy plays like a new player (pickEasy), Normal is A1, Hard is A2. */
 export type Level = "easy" | "normal" | "hard";
 
 export function pickFor(level: Level, s: GameState, budgetMs?: number): GameAction | null {
-  return level === "easy" ? pickBasic(s) : level === "hard" ? pickHard(s, budgetMs) : pickAi(s);
+  return level === "easy" ? pickEasy(s) : level === "hard" ? pickHard(s, budgetMs) : pickAi(s);
 }
 
 // ---- Why: the AI's log (owner, 2026-12-04) ----
@@ -823,13 +1178,25 @@ export function decide(level: Level, s: GameState, budgetMs?: number): { action:
   return out;
 }
 
+/** The card an action plays or uses, read word for word (owner, 2026-12-11: the AI knows its cards word for word). */
+function readsLine(s: GameState, a: GameAction): string | null {
+  const id =
+    "cardId" in a && typeof a.cardId === "string" ? a.cardId
+    : a.type === "activate" || a.type === "release" ? s.inst.find((i) => i.id === a.instId)?.cardId
+    : a.type === "level_up" ? s.inst.find((i) => i.id === a.instId)?.cardId
+    : undefined;
+  if (!id || id === HIDDEN) return null;
+  const sh = sheetOf(id);
+  return sh.words ? `Reads ${sh.name}: "${sh.words.length > 160 ? sh.words.slice(0, 157) + "…" : sh.words}"` : null;
+}
+
 function decideInner(level: Level, s: GameState, legal: GameAction[], who: 0 | 1, budgetMs?: number): { action: GameAction | null; note: AiNote | null } {
   // Nothing to explain: one option, or a step of a fight or a Response window passed.
   const routine = legal.length === 1 || (s.combat && legal.every((a) => a.type === "pass_combat" || a.type === "choose"));
   if (level === "easy") {
-    const action = pickBasic(s);
+    const action = pickEasy(s);
     if (!action || routine) return { action, note: null };
-    return { action, note: { turn: s.turn, who, level, did: describeAction(s, action), why: ["Easy: the first move on its list that makes progress", ...explainMove(s, action)], passed: [] } };
+    return { action, note: { turn: s.turn, who, level, did: describeAction(s, action), why: ["Easy: a new player's move: the one play whose own result looks best, with no plan and no thought of the reply"], passed: [] } };
   }
   if (level === "hard") {
     const h = hardChoice(s, budgetMs);
@@ -838,6 +1205,8 @@ function decideInner(level: Level, s: GameState, legal: GameAction[], who: 0 | 1
     const passed = h.tried.filter((t) => t.action !== h.action).slice(0, 5).map((t) => ({ did: describeAction(s, t.action), by: Math.round((best - t.avg) * 10) / 10 }));
     const plan = h.ranked?.find((r) => r.action === h.action)?.then;
     const why = explainMove(s, h.action);
+    const reads = readsLine(s, h.action);
+    if (reads) why.unshift(reads);
     if (h.tried.length) why.push(`Played out its ${h.tried.length} best moves to the end of the next turn: this one came out best`);
     return { action: h.action, note: { turn: s.turn, who, level, did: describeAction(s, h.action), why, ...(plan ? { next: nextLabel(s, h.action, plan) } : {}), passed } };
   }
@@ -851,13 +1220,13 @@ function decideInner(level: Level, s: GameState, legal: GameAction[], who: 0 | 1
   const passed = ranked.slice(1, 6).map((r) => ({ did: describeAction(s, r.action), by: Math.round((top.score - r.score) * 10) / 10 }));
   return {
     action: top.action,
-    note: { turn: s.turn, who, level, did: describeAction(s, top.action), why: explainMove(s, top.action), ...(top.then ? { next: nextLabel(s, top.action, top.then) } : {}), passed },
+    note: { turn: s.turn, who, level, did: describeAction(s, top.action), why: [...(readsLine(s, top.action) ? [readsLine(s, top.action)!] : []), ...explainMove(s, top.action)], ...(top.then ? { next: nextLabel(s, top.action, top.then) } : {}), passed },
   };
 }
 
 /** The follow-up move in words, read in the position the first move leads to. */
 function nextLabel(s: GameState, first: GameAction, then: GameAction): string {
-  const after = tryApply(Kernel.view(s, decider(s)), first);
+  const after = tryApply(mind(s, decider(s)), first);
   try {
     // A card the first move brings in (Tag Team's Call) has no name in the position before it: say so in words.
     return describeAction(after ?? s, then).replace(/\bi\d+\b/g, "the card it brings in");
@@ -872,7 +1241,7 @@ function nextLabel(s: GameState, first: GameAction, then: GameAction): string {
  */
 export function explainMove(s: GameState, a: GameAction): string[] {
   const me = decider(s);
-  const v = Kernel.view(s, me);
+  const v = mind(s, me);
   const after0 = tryApply(v, a);
   if (!after0) return [];
   const after = settle(after0, me, 0);
@@ -958,6 +1327,58 @@ export function pickBasic(s: GameState): GameAction | null {
   }
   // Never throw a card away just because nothing better is on the list.
   return legal.find((a) => a.type !== "release") ?? legal[0] ?? null;
+}
+
+/**
+ * Easy (owner, 2026-12-11): a brand new player. "A brand new player still reads their cards and tries to make an informed
+ * choice, they don't make random moves hoping something works. They make moves without having knowledge or wisdom when it
+ * comes to other plays, they can only focus on one play at a time." And: "the card says I can move so I'm gonna move as
+ * much as possible … more reactive to the board than proactively planning."
+ *
+ * So, in its own turn: it tries each legal action on its view (the kernel plays the card's words), and takes the one that
+ * leaves the best board, scored as the other levels score it but blind to danger (no thought of what the enemy can do back:
+ * `easyEye`). One play at a time: no follow-up move, no play-forward, no Rest weighed after a Move, its deck unknown. A
+ * declared Move counts as walking as far as the card can go. Setup, a decision put to it and a Response window go as the
+ * first AI plays them.
+ */
+let easyEye = false;
+export function pickEasy(s: GameState): GameAction | null {
+  const legal = Kernel.legal(s);
+  if (!legal.length) return null;
+  const me = decider(s);
+  if (s.queue.length || s.combat || s.active !== me || !MAIN.has(s.phase)) {
+    if (s.queue.length && legal.every((a) => a.type === "choose")) {
+      // A choice put to it: the option that leaves the best board, one step.
+      return bestNow(s, legal, me) ?? legal[0]!;
+    }
+    return pickBasic(s);
+  }
+  return bestNow(s, legal, me) ?? pickBasic(s);
+}
+/** The action whose own result looks best to a new player (one step, blind to danger). */
+function bestNow(s: GameState, legal: GameAction[], me: 0 | 1): GameAction | null {
+  const v = Kernel.view(s, me);
+  easyEye = true;
+  try {
+    let best: GameAction | null = null;
+    let top = -Infinity;
+    for (const a of legal) {
+      if (a.type === "attack" && ownRelic(v, a)) continue;
+      const next = tryApply(v, a);
+      if (!next) continue;
+      // What the play itself does, played out (an Attack's fight, a Move walked as far as it goes); a Move also counts
+      // with the Rest a new player takes after it ("move, rest, level up").
+      const done = settle(next, me, 0);
+      const e = Math.max(evaluate(done, me), a.type === "declare_move" || a.type === "move" ? restAfter(done, a, me) : -Infinity);
+      if (e > top + 1e-9) {
+        top = e;
+        best = a;
+      }
+    }
+    return best;
+  } finally {
+    easyEye = false;
+  }
 }
 
 /** Either side may Attack a Relic, its owner included. This player leaves its own alone. */

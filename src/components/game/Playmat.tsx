@@ -23,8 +23,6 @@ export type Pick = {
   targets: Set<string>;
   selected: string | null;
   onKey: (key: string) => void;
-  /** Two places tapped at once (a marker that is a target, standing on a target space): a choice of what lands on either. */
-  onKeys?: (keys: string[]) => void;
   /** Nearby Enemies the selected card cannot Attack, and why ("Digging: can't be Attacked"). */
   why?: Map<string, string>;
 };
@@ -164,7 +162,9 @@ function spaceLayout(count: number, h: number): { size: number; stats: boolean }
   const cell = (LANE_W * 0.96) / cols - 2;
   const stats = count <= 2;
   const side = Math.min(h / rows - 1, stats ? cell - PIP_PLATE : cell);
-  return { size: (side / h) * 100, stats };
+  // A card alone on its space stands a quarter larger, over the space's edges (owner, 2026-12-10: board visibility).
+  const alone = count === 1 ? 1.25 : 1;
+  return { size: (side / h) * 100 * alone, stats };
 }
 
 const ENTRANCE: Box = [411, 448, 140, 26];
@@ -449,9 +449,13 @@ function bandLook(sid: string): { background: string; accent: string } {
  * height as a share of the space's). Its slot, hearts and Power beside it when there is room, else under it on the
  * pointer. It glows while its card is pointed at, on the Lane or in its slot.
  */
-function Marker({ inst, state, upright, pick, fx, focus, onInspect, spaceKey, size = 100, stats = true }: { inst: Inst; state: GameState; upright: boolean; pick?: Pick; fx?: Fx[]; focus?: Set<string>; onInspect: (id: string) => void; spaceKey?: string; size?: number; stats?: boolean }) {
+/**
+ * A card in play as its sprite in the Lane: for looking at, not for pressing (owner, 2026-12-10: a card is chosen at
+ * its slot on the table, "instead of clicking or cycling through the sprites in the lanes"). It still lights up with
+ * its card, and a Move onto its space is chosen on the space.
+ */
+function Marker({ inst, state, upright, pick, fx, focus, size = 100, stats = true }: { inst: Inst; state: GameState; upright: boolean; pick?: Pick; fx?: Fx[]; focus?: Set<string>; size?: number; stats?: boolean }) {
   const key = `inst:${inst.id}`;
-  const live = pick && (pick.sources.has(key) || pick.targets.has(key));
   const c = card(inst.cardId);
   const lit = usePointed(inst.id);
   const hidden = c.virtual === "hidden";
@@ -459,28 +463,12 @@ function Marker({ inst, state, upright, pick, fx, focus, onInspect, spaceKey, si
   const hearts = hidden ? null : heartsLeft(state, inst);
   const power = hidden ? 0 : stat(state, inst, "power");
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        const spaceTarget = !!spaceKey && !!pick?.targets.has(spaceKey);
-        // A card selected and its space a target (a Move onto an occupied space): the space, unless this card is also a
-        // target of the selected one, then a choice of the two (owner, 2026-12-04: a click to Move kept selecting the
-        // card standing there instead).
-        if (pick?.selected && spaceTarget && pick.targets.has(key)) {
-          if (pick.onKeys) pick.onKeys([key, spaceKey!]);
-          else pick.onKey(key);
-        }
-        else if (pick?.selected && spaceTarget) pick.onKey(spaceKey!);
-        else if (live) pick!.onKey(key);
-        else if (spaceTarget) pick!.onKey(spaceKey!);
-        else onInspect(inst.cardId);
-      }}
+    <span
       title={hidden ? "Face-down card" : `${c.label ?? c.name} (${slotName(inst)}: ${hearts} hearts, Power ${power})${pick?.why?.has(key) ? ` (${pick.why.get(key)})` : ""}`}
       data-key={key}
       data-kind="marker"
       style={{ height: `${size}%`, ["--pf" as string]: `min(${(size * 0.46).toFixed(1)}cqh, 7cqw)`, ...(stats ? { [upright ? "marginLeft" : "marginRight"]: "calc(var(--pf) * 3.2)" } : {}) }}
-      className={`group pointer-events-auto relative flex shrink-0 items-stretch leading-none transition-[transform,margin] duration-150 hover:z-40 hover:scale-[1.8] ${
+      className={`group pointer-events-none relative flex shrink-0 items-stretch leading-none transition-[transform,margin] duration-150 ${
         upright ? "rotate-180" : ""
       } ${lit ? "nn-lit z-40 scale-[1.35]" : ""}`}
     >
@@ -507,16 +495,17 @@ function Marker({ inst, state, upright, pick, fx, focus, onInspect, spaceKey, si
       {!hidden && (
         <span
           className={`nn-float pointer-events-none absolute left-[calc(100%+0.15em)] z-[2] flex flex-col items-start gap-[0.2em] whitespace-nowrap font-['Press_Start_2P',monospace] text-[length:var(--pf)] leading-none text-white ${
-            stats ? "bottom-0" : "bottom-0 hidden group-hover:flex"
+            "bottom-0"
           }`}
         >
-          <span className={`text-[0.8em] ${inst.owner === 0 ? "text-sky-200" : "text-red-200"}`}>{slotName(inst)}</span>
-          {power > 0 && <span className="text-[#ffe14d]"><Sword />{power}</span>}
+          {/* A crowded space shows only each card's hearts, so the numbers do not pile into each other. */}
+          {stats && <span className={`text-[0.8em] ${inst.owner === 0 ? "text-sky-200" : "text-red-200"}`}>{slotName(inst)}</span>}
+          {stats && power > 0 && <span className="text-[#ffe14d]"><Sword />{power}</span>}
           {hearts !== null && <span className={hearts < stat(state, inst, "hearts") ? "text-[#ff8fa3]" : "text-[#ffd0da]"}>♥{hearts}</span>}
         </span>
       )}
       <Marks id={inst.id} fx={fx} upright={false} />
-    </button>
+    </span>
   );
 }
 
@@ -791,7 +780,7 @@ function PlaymatView({
                         <span aria-hidden className="nn-pit" style={{ backgroundImage: wellOf(p.sectors[index]!, side === "p")!, ["--well" as string]: wellOf(p.sectors[index]!, side === "p")! }} />
                       )}
                       {here.map((b) => (
-                        <Marker key={b.id} inst={b} state={state} upright={up} pick={pick} fx={fx} focus={focus} onInspect={onInspect} spaceKey={key} size={lay.size} stats={lay.stats} />
+                        <Marker key={b.id} inst={b} state={state} upright={up} pick={pick} fx={fx} focus={focus} size={lay.size} stats={lay.stats} />
                       ))}
                     </div>
                   );
@@ -810,7 +799,7 @@ function PlaymatView({
         onClick={pick?.targets.has(`space:${owner}:-1`) ? () => pick.onKey(`space:${owner}:-1`) : undefined}
       >
         {on(owner, -1).map((b) => (
-          <Marker key={b.id} inst={b} state={state} upright={up} pick={pick} fx={fx} focus={focus} onInspect={onInspect} spaceKey={`space:${owner}:-1`} />
+          <Marker key={b.id} inst={b} state={state} upright={up} pick={pick} fx={fx} focus={focus} />
         ))}
       </div>
 

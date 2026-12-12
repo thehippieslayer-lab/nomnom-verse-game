@@ -7,11 +7,11 @@ import { bump, endAttack, rested } from "./effects.ts";
 import { MAX_DP_IN_PLAY, MAX_XP, STARTING_HAND, type GameAction, type GameState, type Inst } from "./types.ts";
 import { answer, ask, askBottom, askOverUtility } from "./choices.ts";
 import { advanceCombat } from "./combat.ts";
-import { calledInto, collect, collectGear, emit, imposingJobs, job, noticeEnter, pushJobs } from "./events.ts";
+import { calledInto, collectGear, emit, imposingJobs, job, noticeEnter, pushJobs } from "./events.ts";
 import { addGear, attachCost, leaveBoard, syncMaxDp, releasable, releaseBody, releaseGear, returnToHand, transformDp } from "./gear.ts";
 import { getLegalActions, moveSpaces, movesTaken, offered } from "./legal.ts";
 import { boardEvents, note } from "./journal.ts";
-import { hasKeyword, readOnly } from "./stats.ts";
+import { hasKeyword, moveAt, readOnly } from "./stats.ts";
 import { activateLine, callSpaces, clone, currentHearts, defOf, genesOf, isChampion, isPathfinder, log, mustInst, rival, roll, takeFromHand, warpLine } from "./query.ts";
 import { afterResponse, cancelledOnDeclare, declare, handTo, openWindow, passWindow, resolveDeclared, resolveResponses } from "./respond.ts";
 import { draw, spawn } from "./setup.ts";
@@ -261,20 +261,17 @@ export function run(s: GameState, a: GameAction) {
       return;
     }
     case "declare_move": {
-      // Owner ruling 2026-12-02: declare the Move (its AP is spent and the Sector's MOVE line resolves), then decide how
-      // to spend the movement.
+      // Declare the Move (its AP is spent), then decide how to spend the movement. A Sector's MOVE line resolves when the
+      // Move resolves, after any Responses to it (rulebook p.15; owner ruling 2026-12-11, replacing 2026-12-02's "on the
+      // declaration"): see resolveDeclared.
       const i = mustInst(s, a.instId);
       i.actedThisTurn = true;
       i.ap -= 1;
       s.activeAlly = i.id;
       log(s, `${card(i.cardId).name} declares a Move.`);
-      pushJobs(s, collect(s, "MOVE", i));
-      if (s.cancelMove) {
-        delete s.cancelMove;
-        log(s, "The Move does not happen.");
-        return;
-      }
+      s.moveLinePending = i.id;
       if (s.inst.includes(i) && currentHearts(s, i) > 0 && moveSpaces(s, i).length) {
+        s.moveAllow = moveAt(s, i, i.space);
         s.moving = i.id;
         s.moveSteps = 0;
         s.moveFrom = i.space;
@@ -285,6 +282,9 @@ export function run(s: GameState, a: GameAction) {
       // Owner, 2026-12-09: a card may stop before its points run out; the points left are lost.
       const i = s.inst.find((x) => x.id === a.instId);
       const from = s.moveFrom ?? i?.space ?? -1;
+      // Stopped before a step: no Move resolved, so no MOVE line.
+      delete s.moveLinePending;
+      delete s.moveAllow;
       delete s.moving;
       delete s.moveSteps;
       delete s.moveFrom;
@@ -310,8 +310,8 @@ export function run(s: GameState, a: GameAction) {
         i.actedThisTurn = true;
         i.ap -= 1;
         s.activeAlly = i.id;
-        // MOVE (p.19): a Sector's MOVE line triggers as a Local declares a Move, before it resolves.
-        pushJobs(s, collect(s, "MOVE", i));
+        // MOVE (p.15): a Sector's MOVE line triggers when this Move resolves, after any Responses (resolveDeclared).
+        s.moveLinePending = i.id;
       }
       // Nomkey Lord: "Whenever an Enemy declares a Move into this Sector, Roll a d6; if 5-6, Cancel that Move."
       const into = sectorAt(s, laneOf(i), a.space);
@@ -332,6 +332,7 @@ export function run(s: GameState, a: GameAction) {
         delete s.moving;
         delete s.moveSteps;
         delete s.moveFrom;
+        delete s.moveAllow;
         log(s, "The Move does not happen.");
         return;
       }
@@ -474,14 +475,10 @@ export function run(s: GameState, a: GameAction) {
       const i = mustInst(s, a.instId);
       const c = defOf(i);
       p.xp -= c.callingCost ?? 0;
-      i.level += 1;
-      log(s, `${c.name} levels to ${i.level}.`);
-      // Gemstone Oasis: "Whenever you Level-Up a Local Ally, Draw 1."
-      if (hasKeyword(s, i, "level-draw")) {
-        draw(p, 1);
-        log(s, `${p.name} draws 1 (${card(sectorRules(s, sectorOf(s, i)!.owner, sectorOf(s, i)!.index)).name}).`);
-      }
-      emit(s, "LEVEL", i);
+      // A Level-Up can be responded to (owner, 2026-12-11, rulebook p.11 and p.vi: its effects "resolve after paying the
+      // cost and resolving any Responses"): paid now, levelled when the window closes (respond.ts, levelUp).
+      log(s, `${p.name} pays ${c.callingCost ?? 0} XP to Level-Up ${c.name}.`);
+      declare(s, a, p.id);
       return;
     }
     case "swap": {

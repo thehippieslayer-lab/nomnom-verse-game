@@ -31,7 +31,7 @@ import { CardPopover, LiveInfo } from "./CardPopover";
 import { GeneStrip } from "./GeneStrip";
 import { genes as genesOf, stat } from "@/engine/stats";
 import { Arrows, placeOf } from "./Arrows";
-import { nearestKey, useCommands, type Command } from "./input";
+import { AREAS, areaOf, nearestKey, nextArea, useCommands, type Area, type Command } from "./input";
 import { ControlsPanel } from "./Controls";
 import { CardBack } from "./CardBack";
 import { chainOf, emptyChain, turnOwner, type Chain } from "./chain";
@@ -570,6 +570,9 @@ export function Table({
   // then a target to choose for one that lands somewhere. `pad` says which; the cursor is a `data-key`.
   const [pad, setPad] = useState<{ mode: "menu"; at: number; items?: MenuItem[] } | { mode: "target"; verb: string; keys: string[] } | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  // A declared Move's planned destination (owner, 2026-12-11: "tapping up or down highlights the spaces in a line drawn
+  // to the currently selected space"): Up and Down move it, Confirm walks there.
+  const [plan, setPlan] = useState<number | null>(null);
   const items = useMemo(() => (pad?.mode === "menu" && pad.items ? pad.items : menuItems(selIntents)), [pad, selIntents]);
   const padTargets = pad?.mode === "target" ? pad.keys : null;
 
@@ -611,30 +614,22 @@ export function Table({
     }
     return out;
   }, [sel, view, targets, HUMAN]);
-  const onKeys = (keys: string[]) => {
-    setLook(null);
-    const list = keys.flatMap((k) => targets.get(k) ?? []);
-    if (list.length === 1) {
-      act(list[0]!.action);
-      setSelected(null);
-    } else if (list.length) setPad({ mode: "menu", at: 0, items: list.map((x) => ({ verb: x.label, intents: [x] })) });
-  };
+
   // An AI's play about to land is shown as a person's selection is: its card lit, its target ringed, an arrow between.
   const aiAim = !sel && "aim" in m ? m.aim : null;
   // The mats redraw only when what they show changes (owner, 2026-12-09: "this needs to be able to run on a just dual
   // core cpu"; measured: the table redrew about ten times a second while the AI played, both mats with it each time).
   // Their handlers keep one identity and call the newest code; the selection is made again only when it changes.
-  const latest = useRef({ onKey, onKeys, onLook });
-  latest.current = { onKey, onKeys, onLook };
+  const latest = useRef({ onKey, onLook });
+  latest.current = { onKey, onLook };
   const stableKey = useCallback((k: string) => latest.current.onKey(k), []);
-  const stableKeys = useCallback((ks: string[]) => latest.current.onKeys(ks), []);
   const stableLook = useCallback((id: string) => latest.current.onLook(id), []);
   const pick = useMemo(
     () =>
       aiAim
-        ? { sources: new Set([aiAim.source]), targets: new Set(aiAim.target ? [aiAim.target] : []), selected: aiAim.source, onKey: () => undefined, onKeys: undefined, why: undefined }
-        : { sources: all.sources, targets: new Set(padTargets ?? targets.keys()), selected: sel, onKey: stableKey, onKeys: stableKeys, why },
-    [aiAim, all.sources, targets, padTargets, sel, why, stableKey, stableKeys],
+        ? { sources: new Set([aiAim.source]), targets: new Set(aiAim.target ? [aiAim.target] : []), selected: aiAim.source, onKey: () => undefined, why: undefined }
+        : { sources: all.sources, targets: new Set(padTargets ?? targets.keys()), selected: sel, onKey: stableKey, why },
+    [aiAim, all.sources, targets, padTargets, sel, why, stableKey],
   );
   const anchor = aiAim ? placeOf(aiAim.source, "marker") ?? placeOf(aiAim.source, "card") : sel ? (pressed.current?.getAttribute("data-key") === sel && pressed.current.isConnected ? pressed.current : placeOf(sel, "card")) : null;
 
@@ -646,7 +641,24 @@ export function Table({
       setPad(null);
     } else if (list.length) setPad({ mode: "menu", at: 0, items: list.map((x) => ({ verb: x.label, intents: [x] })) });
   };
-  const where = (k: string) => (k.startsWith("nav:") ? document.querySelector(`[data-navid="${k.slice(4)}"]`) : (placeOf(k, "marker") ?? placeOf(k, "card")))?.getBoundingClientRect() ?? null;
+  // A card in play is chosen at its slot on the table, not at its sprite in the Lane (owner, 2026-12-10: "You select a
+  // card from their respective slot on the table to take actions with and select for targets"); a Relic, which has no
+  // slot, at its place on its Sector.
+  const where = (k: string) => (k.startsWith("nav:") ? document.querySelector(`[data-navid="${k.slice(4)}"]`) : (placeOf(k, "card") ?? placeOf(k, "marker")))?.getBoundingClientRect() ?? null;
+  /** The keys in one area of the table, for the area jump. */
+  const areaKeys = (a: Area): string[] => {
+    const q = a === "hand" ? "[data-key^='hand:']" : a === "sectors" ? "[data-key^='sector:']" : "[data-kind='card'][data-key^='inst:']";
+    const keys = [...new Set([...document.querySelectorAll(q)].map((e) => e.getAttribute("data-key")!))];
+    return a === "mine" || a === "theirs" ? keys.filter((k) => areaOf(k, isMine) === a) : keys;
+  };
+  const isMine = (id: string) => view.inst.find((x) => x.id === id)?.owner === HUMAN;
+  /** Jump the cursor to the first card of an area (the next area after the cursor's own when none is named). */
+  const jumpArea = (a?: Area) => {
+    const to = a ?? nextArea(areaOf(cursor, isMine), (x) => areaKeys(x).length > 0);
+    if (!to) return;
+    const keys = areaKeys(to);
+    if (keys.length) setCursor(nearestKey(keys, null, "next", where));
+  };
   /** Choose a menu item: an action that lands nowhere happens; one with targets asks for its target. */
   const chooseItem = (it: MenuItem) => {
     // Move declares the Move and opens its pool of points; Up and Down then spend them a space at a time.
@@ -710,26 +722,40 @@ export function Table({
       chooseItem(it);
       return;
     }
-    // A declared Move (owner, 2026-12-09): Up and Down step the card one space each way it can go, spending a point;
-    // Enter or Back stops it where it stands.
+    // A declared Move (owner, 2026-12-11): Up and Down move a planned destination along the spaces the card can reach,
+    // the spaces on the way highlighted in a line; Confirm walks there (the points left stay for another walk); Confirm
+    // with nothing planned, or Back, stops it where it stands (Back first clears a plan).
     if (view.moving && sel === `inst:${view.moving}`) {
       const stop = all.general.concat(selIntents).find((x) => x.action.type === "end_move");
-      if (c === "confirm" || c === "back") return stop ? void act(stop.action) : undefined;
-      if (c !== "up" && c !== "down") return;
-      // One space along the Lane, the nearest the card can stand on that way (it steps through a space it may not stop
-      // on). Which way is up on screen is read from the Lane itself: the far mat is turned round.
       const mi = view.inst.find((x) => x.id === view.moving);
       const steps = selIntents.flatMap((x) => (x.action.type === "move" && x.target ? [{ x, space: x.action.space, key: x.target }] : []));
+      const here = mi ? (mi.space < 0 ? -1 : mi.space) : -1;
+      if (c === "back") {
+        if (plan !== null) return setPlan(null);
+        return stop ? void act(stop.action) : undefined;
+      }
+      if (c === "confirm") {
+        const go = plan !== null ? steps.find((t) => t.space === plan) : undefined;
+        setPlan(null);
+        if (go) return void act(go.x.action);
+        return stop ? void act(stop.action) : undefined;
+      }
+      if (c !== "up" && c !== "down") return;
       if (!mi || !steps.length) return;
+      // Which way is up on screen is read from the Lane itself: the far mat is turned round.
       const lane = steps[0]!.key.split(":")[1];
       const y = (n: number) => where(`space:${lane}:${n}`)?.top ?? null;
       const y0 = y(0);
       const y1 = y(1);
       const upIsMore = y0 !== null && y1 !== null ? y1 < y0 : mi.owner === HUMAN;
       const more = (c === "up") === upIsMore;
-      const here = mi.space < 0 ? -1 : mi.space;
-      const hit = steps.filter((t) => (more ? t.space > here : t.space < here)).sort((a, b) => Math.abs(a.space - here) - Math.abs(b.space - here))[0];
-      if (hit) act(hit.x.action);
+      const from = plan ?? here;
+      const spaces = [...new Set([...steps.map((t) => t.space), here])].sort((a, b) => a - b);
+      const next = more ? spaces.find((n) => n > from) : [...spaces].reverse().find((n) => n < from);
+      if (next === undefined) return;
+      setPlan(next === here ? null : next);
+      const key = steps.find((t) => t.space === next)?.key;
+      if (key) setCursor(key);
       return;
     }
     // The menu of the selected card's actions.
@@ -772,14 +798,25 @@ export function Table({
       if (cursor && all.sources.has(cursor)) {
         setSelected(cursor);
         setPad({ mode: "menu", at: 0 });
+        return;
+      }
+      // A card that cannot act now, a Sector or an opponent's card: Choose reads it up close.
+      const id = cursor ? cardOfKey(view, cursor) : null;
+      if (id) {
+        setInspect(id);
+        setInspectInst(cursor?.startsWith("inst:") ? cursor.slice(5) : null);
       }
       return;
     }
     // Nothing selected (owner, 2026-12-09: "Arrow keys are for general menu and GUI navigation when a Card is not
     // selected"): the cursor goes over the whole screen, the cards that can act and the buttons round the board.
     // Next and Previous go through the cards only.
-    const cards = [...(all.sources.size ? all.sources : new Set([...document.querySelectorAll("[data-key^='inst:']")].map((e) => e.getAttribute("data-key")!)))];
-    const pool = c === "next" || c === "prev" ? cards : [...cards, ...guiButtons()];
+    // The arrows reach the whole table (owner, 2026-12-10: "easily move to different areas of the board to read sectors
+    // and look at opponents cards in play"): every card in play, the Sectors, the hand, and the buttons round it.
+    if (c === "area") return jumpArea();
+    const table = [...new Set([...document.querySelectorAll("[data-key^='inst:'], [data-key^='sector:'], [data-key^='hand:']")].map((e) => e.getAttribute("data-key")!))];
+    const cards = [...(all.sources.size ? all.sources : new Set(table.filter((k) => k.startsWith("inst:"))))];
+    const pool = c === "next" || c === "prev" ? cards : [...table, ...guiButtons()];
     const from = cursor && pool.includes(cursor) ? cursor : null;
     setCursor(nearestKey(pool, from, c as "up" | "down" | "left" | "right" | "next" | "prev", where));
   };
@@ -796,6 +833,9 @@ export function Table({
     pointAt(cursor?.startsWith("inst:") ? cursor.slice(5) : null);
     const sel1 = cursor ? (cursor.startsWith("nav:") ? `[data-navid="${CSS.escape(cursor.slice(4))}"]` : `[data-key="${CSS.escape(cursor)}"]`) : "";
     tag.textContent = cursor ? `${sel1}{outline:3px solid #7dd3fc;outline-offset:2px;box-shadow:0 0 0 6px rgba(125,211,252,.3)}` : "";
+    // Choosing a target: the card under the cursor names what will happen to it (owner, 2026-12-10: targets chosen at
+    // the slot cards, made plain).
+    if (cursor && pad?.mode === "target") tag.textContent += `.nn-aiming ${sel1}.nn-tgt[data-kind="card"]::after{content:"\\25B6  ${pad.verb.toUpperCase().replace(/"/g, "")}";background:#ffe14d;}`;
     if (!cursor) return;
     if (cursor.startsWith("nav:")) {
       // A button round the board: focused, so Enter or Space presses it.
@@ -803,10 +843,34 @@ export function Table({
       return;
     }
     if ((document.activeElement as HTMLElement | null)?.matches?.("button")) (document.activeElement as HTMLElement).blur();
-    (placeOf(cursor, "marker") ?? placeOf(cursor, "card"))?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    (placeOf(cursor, "card") ?? placeOf(cursor, "marker"))?.scrollIntoView({ block: "nearest", inline: "nearest" });
     setHover(cardOfKey(view, cursor));
-  }, [cursor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cursor, pad?.mode === "target" ? pad.verb : ""]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => document.getElementById("nn-cursor-style")?.remove(), []);
+  // The planned Move's path: the spaces from the card to the planned one, lit by one style rule (no redraw).
+  useEffect(() => {
+    if (!view.moving) setPlan(null);
+  }, [view.moving]);
+  useEffect(() => {
+    let tag = document.getElementById("nn-plan-style");
+    if (!tag) {
+      tag = document.createElement("style");
+      tag.id = "nn-plan-style";
+      document.head.appendChild(tag);
+    }
+    const mi = view.moving ? view.inst.find((x) => x.id === view.moving) : undefined;
+    const lane = mi ? selIntents.find((x) => x.action.type === "move" && x.target)?.target?.split(":")[1] : undefined;
+    if (!mi || plan === null || !lane) {
+      tag.textContent = "";
+      return;
+    }
+    const here = mi.space < 0 ? -1 : mi.space;
+    const dir = plan > here ? 1 : -1;
+    const keys: string[] = [];
+    for (let n = here + dir; dir > 0 ? n <= plan : n >= plan; n += dir) keys.push(`[data-key="${CSS.escape(`space:${lane}:${n}`)}"]`);
+    tag.textContent = keys.length ? `${keys.join(",")}{background:rgba(255,225,77,.45)!important;box-shadow:0 0 0 2px #ffe14d inset!important;}` : "";
+  }, [plan, view.moving]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => document.getElementById("nn-plan-style")?.remove(), []);
 
   // The chain: shown while anything is being responded to or waits; kept a moment after it resolves.
   const chain = useMemo(() => chainOf(view), [view]);
@@ -1243,12 +1307,31 @@ export function Table({
               shouldn't actually be changing size and being redrawn when you zoom"); the frame around it takes the zoomed
               size so the view scrolls over it. Its scale and the frame's size are set directly (applyZoom), not here. */}
           <div ref={sizerRef} className="relative m-auto shrink-0">
-            <div ref={matsRef} style={{ width: fitW || undefined, transformOrigin: "0 0" }} className={`nn-mats absolute left-0 top-0 flex flex-col gap-1 ${fitW * committed.current * CARD_SHARE >= 150 ? "nn-zin" : ""}`}>
+            <div ref={matsRef} style={{ width: fitW || undefined, transformOrigin: "0 0" }} className={`nn-mats absolute left-0 top-0 flex flex-col gap-1 ${fitW * committed.current * CARD_SHARE >= 150 ? "nn-zin" : ""} ${pad?.mode === "target" ? "nn-aiming" : ""}`}>
               <Playmat state={view} owner={(HUMAN ^ 1) as 0 | 1} flipped onInspect={stableLook} pick={pick} fx={m.fx} focus={focus} />
               <Playmat state={view} owner={HUMAN} flipped={false} onInspect={stableLook} pick={pick} fx={m.fx} focus={focus} />
             </div>
           </div>
         </div>
+          {/* The area jump (owner, 2026-12-10: "a button to quick toggle between field sections and your hand"): the
+              cursor goes to the first card there and the side panel reads it; T or the left stick click does the same. */}
+          <div className="nn-panel absolute bottom-2 left-2 z-20 flex items-center gap-1 px-1 py-1" role="group" aria-label="Jump to an area (T)">
+            {AREAS.map((a) => {
+              const on = areaOf(cursor, isMine) === a.id;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => jumpArea(a.id)}
+                  aria-pressed={on}
+                  title={`Jump to ${a.id === "mine" ? "your cards in play" : a.id === "theirs" ? "their cards in play" : a.id === "hand" ? "your hand" : "the Sectors"} (T goes through them in turn)`}
+                  className={`nn-pixel h-7 px-1.5 !text-[9px] hover:bg-[#28357a] hover:text-[#ffe14d] ${on ? "bg-[#ffe14d] text-[#04060d]" : "bg-[#17203a] text-[#f4ead2]"}`}
+                >
+                  {a.name}
+                </button>
+              );
+            })}
+          </div>
           <div className="nn-panel absolute bottom-2 right-2 z-20 flex items-center gap-1 px-1 py-1" aria-label="Zoom">
             <button type="button" className="nn-pixel h-7 w-7 bg-[#17203a] !text-[12px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(step.current - 1)} title="Zoom out a step (-)" aria-label="Zoom out">
               −
@@ -1662,7 +1745,7 @@ export function Table({
               <p className="text-[13px] text-[#f4ead2]">
                 Moving: <b className="text-[#8bd448]">{(() => { const mi = view.inst.find((x) => x.id === view.moving); return mi ? movePointsLeft(view, mi) : 0; })()}</b> move points left.
                 <br />
-                Up and Down step a space. Enter or Space stops here.
+                {plan === null ? "Up and Down pick a space (the path lights up). Enter or Space stops here." : "Enter or Space walks there. Back clears the path."}
               </p>
             ) : pad?.mode === "target" ? (
               <p className="text-[13px] text-[#f4ead2]">

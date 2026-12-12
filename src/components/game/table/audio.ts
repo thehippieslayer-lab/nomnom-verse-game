@@ -41,6 +41,7 @@ export function setAudio(next: Partial<Settings>) {
   }
   if (musicGain && ctx) musicGain.gain.setTargetAtTime(settings.music * 0.6, ctx.currentTime, 0.1);
   if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.05);
+  if (themeGain && ctx) themeGain.gain.setTargetAtTime(settings.music * THEME_LEVEL, ctx.currentTime, 0.1);
   for (const fn of listeners) fn(settings);
 }
 
@@ -82,6 +83,15 @@ export function soundStream(): MediaStream | null {
 let leadBus: GainNode | null = null;
 /** The rock band's guitar: distorted, through a speaker cabinet (owner, 2026-12-06, videos of NomNom's own music). */
 let guitarBus: GainNode | null = null;
+/**
+ * The chords and arpeggios (songs.ts layers), spread left and right; and each drum's place in the stereo field
+ * (owner, 2026-12-11: make our songs better from the CC0 references; every reference measured 0.3 to 0.6 side to mid,
+ * ours 0.02 to 0.24: everything sat in the middle). The melody, kick, snare and bass stay in the middle.
+ */
+let keysBus: GainNode | null = null;
+let drumPan: Partial<Record<DrumKey, StereoPannerNode>> = {};
+/** Where each drum sits: hats and cowbell right, shaker and block left, the toms spread low to high. */
+const DRUM_PLACE: Partial<Record<DrumKey, number>> = { hat: 0.3, shaker: -0.35, block: -0.25, cowbell: 0.25, metal: 0.35, high: -0.3, mid: 0.1, low: 0.3, clap: -0.08 };
 let echoL: DelayNode | null = null;
 let echoR: DelayNode | null = null;
 /** The echo's time: three sixteenths of the song playing, each side. */
@@ -198,7 +208,7 @@ function buildMix() {
   const tops = ctx.createBiquadFilter();
   tops.type = "highshelf";
   tops.frequency.value = 9000;
-  tops.gain.value = -2;
+  tops.gain.value = -0.5;
   const limit = ctx.createDynamicsCompressor();
   limit.threshold.value = -4;
   limit.knee.value = 0;
@@ -226,7 +236,14 @@ function buildMix() {
   pumpBus.connect(plateIn).connect(plateHp).connect(plate).connect(songTrim);
   // The lead bus: the melody and the arpeggios, straight into the mix and through a stereo ping-pong echo.
   leadBus = ctx.createGain();
-  leadBus.connect(pumpBus);
+  // The melody's presence: a lift around 2.8 kHz so it reads over the band (the references hold 8 to 10% of their
+  // energy between 1 and 4 kHz, ours 2%).
+  const presence = ctx.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = 2800;
+  presence.Q.value = 0.9;
+  presence.gain.value = 3;
+  leadBus.connect(presence).connect(pumpBus);
   const send = ctx.createGain();
   send.gain.value = 0.42;
   const hp = ctx.createBiquadFilter();
@@ -251,6 +268,28 @@ function buildMix() {
   echoR.connect(panR).connect(pumpBus);
   echoR.connect(fbR).connect(echoL);
   setEcho(0.3);
+  // The chords and arpeggios: a little left, and a copy 13 ms later a little right (a double), and into the echo.
+  keysBus = ctx.createGain();
+  const keysL = ctx.createStereoPanner();
+  keysL.pan.value = -0.45;
+  const keysLate = ctx.createDelay(0.05);
+  keysLate.delayTime.value = 0.013;
+  const keysR = ctx.createStereoPanner();
+  keysR.pan.value = 0.45;
+  const keysHalf = ctx.createGain();
+  keysHalf.gain.value = 0.72;
+  keysBus.connect(keysHalf);
+  keysHalf.connect(keysL).connect(pumpBus);
+  keysHalf.connect(keysLate).connect(keysR).connect(pumpBus);
+  keysBus.connect(send);
+  // Each drum in its place.
+  drumPan = {};
+  for (const [k, v] of Object.entries(DRUM_PLACE)) {
+    const pn = ctx.createStereoPanner();
+    pn.pan.value = v!;
+    pn.connect(beatBus);
+    drumPan[k as DrumKey] = pn;
+  }
   // The guitar: heavy drive, the low mud cut, a cabinet's top roll-off and a little mid bite, a short slap of room.
   guitarBus = ctx.createGain();
   const drive = ctx.createWaveShaper();
@@ -270,7 +309,16 @@ function buildMix() {
   bite.Q.value = 1.2;
   const gOut = ctx.createGain();
   gOut.gain.value = 0.32;
-  guitarBus.connect(drive).connect(gHp).connect(cab).connect(bite).connect(gOut).connect(pumpBus);
+  guitarBus.connect(drive).connect(gHp).connect(cab).connect(bite).connect(gOut);
+  // Double-tracked, as a rock record is: one take left, one 17 ms later right.
+  const gL = ctx.createStereoPanner();
+  gL.pan.value = -0.7;
+  const gLate = ctx.createDelay(0.05);
+  gLate.delayTime.value = 0.017;
+  const gR = ctx.createStereoPanner();
+  gR.pan.value = 0.7;
+  gOut.connect(gL).connect(pumpBus);
+  gOut.connect(gLate).connect(gR).connect(pumpBus);
   sfxGain = ctx.createGain();
   sfxGain.gain.value = settings.sfx;
   // The effects' own mix (owner, 2026-12-06: "they sound like farts"; asked for "modern retro, punchy"): rumble below
@@ -380,6 +428,7 @@ function drum(out: AudioNode, kind: Drum, at: number, hard = true) {
   // A song's drums are tuned to it (songs.ts `kitTune`), so no two songs' kits sound exactly alike.
   const p = out === beatBus ? drumTune : 1;
   if (out === beatBus && (kind === "kick" || kind === "k808")) pumpAt(at);
+  if (out === beatBus) out = drumPan[kind] ?? out;
   switch (kind) {
     case "kick":
       voice(out, at, 190 * p, 0.18, "sine", 0.75 * v, 40 * p);
@@ -647,6 +696,81 @@ function cutOver() {
 /** Play the title theme again (on the title screen). */
 export function playTitleTheme() {
   setPlaylist({ title: "theme" });
+  if (onTitle) playMainTheme();
+}
+
+// ---- The real main theme (owner, 2026-12-12: "Use the real theme for the title screen, credit Can1Live as the artist") ----
+
+/** The recording, and how it is credited (the credits page and the title screen name it). */
+export const MAIN_THEME = { src: "/music/nomnom-main-theme.mp3", title: "NomNom Verse (main theme)", artist: "Can1Live", seconds: 161.4 } as const;
+/** Its level against the songs made in code (measured 2026-12-12: the recording sits about 6 dB under them before this). */
+const THEME_LEVEL = 0.95;
+let themeEl: HTMLAudioElement | null = null;
+let themeGain: GainNode | null = null;
+/** While the title screen shows PRESS ANY BUTTON, the songs made in code hold off (the press starts the real theme). */
+let titleHold = false;
+export function holdTitleMusic(on: boolean) {
+  titleHold = on;
+  if (!on && wanted === "title" && mainTheme !== "playing") startScheduler();
+}
+/** "idle" before the first press, "playing", then "done": after it the title screen plays the follow-up, "Are You Ready?". */
+let mainTheme: "idle" | "playing" | "done" = "idle";
+const themeListeners = new Set<(s: typeof mainTheme) => void>();
+export function mainThemeState(): typeof mainTheme {
+  return mainTheme;
+}
+export function onMainTheme(fn: (s: typeof mainTheme) => void): () => void {
+  themeListeners.add(fn);
+  return () => themeListeners.delete(fn);
+}
+function setMainTheme(s: typeof mainTheme) {
+  mainTheme = s;
+  for (const fn of themeListeners) fn(s);
+}
+/** Where the recording is, in seconds from its start (the title animation keeps time by it), or null when it is not playing. */
+export function mainThemeTime(): number | null {
+  return mainTheme === "playing" && themeEl ? themeEl.currentTime : null;
+}
+/** The recording's element, for the title animation to follow its play, pause and seek events. */
+export function mainThemeElement(): HTMLAudioElement | null {
+  return themeEl;
+}
+/** Play the real main theme from its start (the title screen's first press: a browser plays sound only after one). */
+export function playMainTheme() {
+  if (typeof Audio === "undefined" || offline) return;
+  unlockAudio();
+  if (!ctx || !finalOut) return;
+  if (!themeEl) {
+    themeEl = new Audio(MAIN_THEME.src);
+    themeEl.preload = "auto";
+    themeGain = ctx.createGain();
+    ctx.createMediaElementSource(themeEl).connect(themeGain).connect(finalOut);
+    themeEl.addEventListener("ended", () => {
+      setMainTheme("done");
+      // Then the follow-up, on the title screen.
+      if (wanted === "title") startScheduler();
+    });
+  }
+  themeGain!.gain.value = settings.music * THEME_LEVEL;
+  stopScheduler();
+  titleHold = false;
+  setMainTheme("playing");
+  themeEl.currentTime = 0;
+  void themeEl.play().catch(() => {
+    setMainTheme("done");
+    if (wanted === "title") startScheduler();
+  });
+}
+/** Stop the recording (leaving the menus): it fades out, and the menus play the follow-up from then on. */
+function stopMainTheme() {
+  const el = themeEl;
+  setMainTheme("done");
+  if (!el || !ctx || !themeGain) return;
+  const now = ctx.currentTime;
+  themeGain.gain.cancelScheduledValues(now);
+  themeGain.gain.setValueAtTime(themeGain.gain.value, now);
+  themeGain.gain.linearRampToValueAtTime(0, now + 0.4);
+  setTimeout(() => el.pause(), 450);
 }
 /** Whether the title screen is showing (it chooses between its theme and the playlist). */
 let onTitle = false;
@@ -889,6 +1013,7 @@ export function offlineSoundContext(): OfflineAudioContext | null {
 
 /** Play this track (null: silence): "title", "match" (the playlist), or one Sector's song. It changes at the next bar. */
 export function setMusic(track: Track | null) {
+  if (track !== "title" && mainTheme === "playing") stopMainTheme();
   wanted = track;
   if (track === "match" && current === null) current = nextSong();
   announce();
@@ -899,6 +1024,8 @@ export function setMusic(track: Track | null) {
 
 function startScheduler() {
   if (!ctx || timer) return;
+  // The real main theme is playing, or the title screen waits for its first press to play it: the follow-up waits.
+  if (wanted === "title" && (mainTheme === "playing" || titleHold)) return;
   step = 0;
   // After a stop, past its fade.
   nextAt = Math.max(ctx.currentTime + 0.1, fadeUntil);
@@ -1091,7 +1218,7 @@ function playStep(song: Song, k: number, at0: number) {
   if (introMode === "pad") {
     // In the song's own pad (or lead) sound, so no two songs swell in alike.
     const w = song.layers?.find((L) => L.kind === "pad")?.wave ?? song.lead.wave;
-    if (s === 0) chipChord(leadBus ?? out, at, six * per * 0.98, [0, 1, 2, 3].map((k) => pitch(tones[k]!, 1)), w === "saw" || w === "sq" ? "p25" : w, 0.05 * (0.4 + bar * 0.2));
+    if (s === 0) chipChord(keysBus ?? leadBus ?? out, at, six * per * 0.98, [0, 1, 2, 3].map((k) => pitch(tones[k]!, 1)), w === "saw" || w === "sq" ? "p25" : w, 0.05 * (0.4 + bar * 0.2));
     return;
   }
   // Layers: arpeggios, picked rolls, chord stabs, held pads.
@@ -1100,7 +1227,7 @@ function playStep(song: Song, k: number, at0: number) {
       const oct = L.oct ?? 1;
       if (L.kind === "pad") {
         // The held chord as a tracker's arpeggio chord; soft voices stay soft.
-        if (s === 0) chipChord(leadBus ?? out, at, six * per * 0.95, [0, 1, 2, 3].map((k) => pitch(tones[k]!, oct)), L.wave === "saw" || L.wave === "sq" ? "p25" : L.wave, L.vol * amp * 1.6);
+        if (s === 0) chipChord(keysBus ?? leadBus ?? out, at, six * per * 0.95, [0, 1, 2, 3].map((k) => pitch(tones[k]!, oct)), L.wave === "saw" || L.wave === "sq" ? "p25" : L.wave, L.vol * amp * 1.6);
         continue;
       }
       const ch = L.pattern?.[s];
@@ -1110,7 +1237,7 @@ function playStep(song: Song, k: number, at0: number) {
         for (const t of tones.slice(0, 3)) tone(out, at, pitch(t, oct), six * 0.8, L.wave, v, { pluck: true });
       } else {
         const t = tones[Number(ch)] ?? chord;
-        tone(leadBus ?? out, at, pitch(t, oct), six * (L.kind === "arp" ? 0.9 : 1.6), L.wave, L.vol * amp, { pluck: true });
+        tone(keysBus ?? leadBus ?? out, at, pitch(t, oct), six * (L.kind === "arp" ? 0.9 : 1.6), L.wave, L.vol * amp, { pluck: true });
       }
     }
   }
@@ -1929,6 +2056,9 @@ function deathSoundRaw(cardId: string) {
 if (import.meta.env?.DEV && typeof window !== "undefined") {
   const w = window as unknown as Record<string, unknown>;
   w.__nnMusic = setMusic;
+  // The real main theme's clock, for checking the title animation against it: __nnTheme() is seconds, or null.
+  w.__nnThemeSeek = (s: number) => themeEl && (themeEl.currentTime = s);
+  w.__nnTheme = () => (themeEl ? { t: themeEl.currentTime, paused: themeEl.paused, state: mainTheme, songs: !!timer, wanted } : null);
   // And the sounds: __nnSfx.gene("tough-skin"), __nnSfx.card("ks-bs-80"), __nnSfx.slayer(), __nnSfx.bomb().
   queueMicrotask(() => (w.__nnSfx = { ui: sfx, gene: geneSound, card: cardSound, attack: attackSound, death: deathSound, slayer: slayerSound, bomb: bombSound, blast: blastSound }));
 }

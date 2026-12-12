@@ -1,4 +1,5 @@
 import "@/components/game/table/retro.css";
+import { MAIN_THEME } from "@/components/game/table/audio";
 import { RegionBackdrop } from "@/components/game/table/RegionBackdrop";
 import { CARD_BY_ID } from "@/data/cards";
 import { FULL_ART_NUMBERS, fullArt } from "@/data/fullArt";
@@ -55,6 +56,13 @@ function Credits() {
           </p>
           <p className="mt-2 text-sm text-muted">
             This digital table is an unofficial fan project. Publishing it needs Senpai Studio's agreement; until then it is played privately.
+          </p>
+        </section>
+        <section className="nn-panel p-4">
+          <p className="nn-plate nn-pixel nn-neon-acid !text-[10px]">MAIN THEME</p>
+          {/* Owner, 2026-12-12: "Use the real theme for the titlescreen, Credit Can1Live as the artist." */}
+          <p className="mt-2 text-lg">
+            "{MAIN_THEME.title}" by <b>{MAIN_THEME.artist}</b>, on the title screen. The songs of the Sectors, and the title screen's follow-up, "Are You Ready?", are made for this table.
           </p>
         </section>
         <section className="nn-panel p-4">

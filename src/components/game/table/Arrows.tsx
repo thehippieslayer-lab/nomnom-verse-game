@@ -78,7 +78,8 @@ export function Arrows({
 
   let aim: { to: Pt; colour: string; dashed: boolean } | null = null;
   // A play shown on its own (an AI's, about to land): the arrow runs straight to its one target.
-  const fixed = fixedTarget ? placeOf(fixedTarget, "marker") ?? placeOf(fixedTarget, "card") : null;
+  // A target is chosen at its slot card (owner, 2026-12-10), so the arrow ends there.
+  const fixed = fixedTarget ? placeOf(fixedTarget, "card") ?? placeOf(fixedTarget, "marker") : null;
   if (source && source.isConnected && fixed) {
     aim = { to: centre(fixed), colour: verbOf(fixedTarget!) === "Attack" ? "#f87171" : "#fcd34d", dashed: false };
   }

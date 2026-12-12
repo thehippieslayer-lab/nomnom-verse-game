@@ -49,7 +49,7 @@ export const TERMS: Term[] = [
   {
     "id": "pass",
     "name": "Pass",
-    "page": "p26",
+    "page": "p09",
     "match": "\\b(Pass|Passed)\\b",
     "text": "A mover may move through a Nomster that has Attacked or is out of range. Otherwise a Nomster on the Lane blocks.",
     "rulings": [
@@ -64,26 +64,34 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-05",
         "text": "Fix as the book reads: Pass needs a successful Attack on that Nomster; a cancelled Attack does not allow Pass."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Yes: a card may step through a space it cannot stop on (its own Nomster there, or a Nomster it may Pass); Stop is offered only where it may stand."
       }
     ]
   },
   {
     "id": "piercing",
     "name": "Piercing",
-    "page": "p26",
+    "page": "",
     "match": "\\bPiercing\\b",
-    "text": "Damage ignores Tough Skin. A glossary keyword, not a gene (owner, 2026-11-19).",
+    "text": "A card-face keyword (not in the rulebook): its Damage ignores Tough Skin (owner, 2026-11-19).",
     "rulings": [
       {
         "date": "2026-11-19",
         "text": "Piercing ignores Tough Skin."
+      },
+      {
+        "date": "2026-12-10",
+        "text": "Piercing and Heal are keywords written on card faces, not rulebook terms; the rulebook does not define them. Healing restores hearts only up to the card's maximum hearts; it never gives extra hearts above the maximum."
       }
     ]
   },
   {
     "id": "aoe",
     "name": "AOE",
-    "page": "p25",
+    "page": "p24",
     "match": "\\bAOE\\b",
     "text": "1 damage to each other Local in the same Sector.",
     "rulings": [
@@ -125,7 +133,7 @@ export const TERMS: Term[] = [
   {
     "id": "stun",
     "name": "Stun",
-    "page": "p27",
+    "page": "p28",
     "match": "\\bStun(ned)?\\b",
     "text": "Turns off genetics and card actions until the card's next Rest. Explorer abilities still work.",
     "rulings": [
@@ -136,13 +144,17 @@ export const TERMS: Term[] = [
       {
         "date": "2026-11-29",
         "text": "Stun (\"until their next Rest\") ends only when the Stunned card itself Rests."
+      },
+      {
+        "date": "2026-12-10",
+        "text": "Test the AI on sandbox scenarios, not random games: set up boards in the scenario library for the AI to play, and have the AI try to break the rules and make illegal actions."
       }
     ]
   },
   {
     "id": "search-and-call",
     "name": "Search & Call",
-    "page": "p27",
+    "page": "p28",
     "match": "Search (&|and) Call|Search your deck",
     "text": "Not an action, cannot be responded to; triggers still happen.",
     "rulings": [
@@ -176,7 +188,7 @@ export const TERMS: Term[] = [
   {
     "id": "dig",
     "name": "Dig",
-    "page": "p25",
+    "page": "p23",
     "match": "\\bDig\\b",
     "text": "The Digger gene's action.",
     "rulings": [
@@ -193,7 +205,7 @@ export const TERMS: Term[] = [
   {
     "id": "food",
     "name": "Food",
-    "page": "p25",
+    "page": "p10",
     "match": "\\bFoods?\\b",
     "text": "An Item that resolves when Released.",
     "rulings": [
@@ -225,6 +237,10 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-05",
         "text": "Releasing your last Party member is not allowed."
+      },
+      {
+        "date": "2026-12-10",
+        "text": "Sir Nameless (165), 'REST: Release this card.': the printed line happens even when he is the last Party member. He is Released, the Party is empty, and that explorer loses. The 2026-12-05 ruling (no Release of the last Party member) is about the Release action and other cards' costs, not a card's own line."
       }
     ]
   },
@@ -295,6 +311,10 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-05",
         "text": "Fix as the book reads: Level-Up is for Party Members; and only Champions with level text level up (ruling the same day)."
+      },
+      {
+        "date": "2026-12-11",
+        "text": "Owner, 2026-12-11: go with the rulebook. A Level-Up can be responded to: the cost is paid, Responses resolve, then the Level-Up and its effects."
       }
     ]
   },
@@ -357,6 +377,10 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-05",
         "text": "Yes: a Call can be responded to."
+      },
+      {
+        "date": "2026-12-11",
+        "text": "Owner, 2026-12-11: go with the rulebook. A Level-Up can be responded to: the cost is paid, Responses resolve, then the Level-Up and its effects."
       }
     ]
   },
@@ -396,13 +420,21 @@ export const TERMS: Term[] = [
   {
     "id": "heal",
     "name": "Heal",
-    "page": "p25",
+    "page": "",
     "match": "\\bHeal",
-    "text": "Restore hearts, never above the printed hearts unless an effect says so.",
+    "text": "A card-face keyword (not in the rulebook): restore hearts, only up to the card's maximum hearts, unless an effect says so (owner, 2026-12-10; no Base Set card goes above the maximum).",
     "rulings": [
       {
         "date": "2026-12-05",
         "text": "Fix as the book reads: Siphon heals only when the card deals damage to an Enemy."
+      },
+      {
+        "date": "2026-12-10",
+        "text": "Piercing and Heal are keywords written on card faces, not rulebook terms; the rulebook does not define them. Healing restores hearts only up to the card's maximum hearts; it never gives extra hearts above the maximum."
+      },
+      {
+        "date": "2026-12-10",
+        "text": "Keep 'unless an effect says so' for Heal in the engine for future cards: a Heal may go above the maximum hearts only when an effect says so (a Heal line with aboveMax, or a card with the heal-above-max keyword); the extra hearts are taken first by later damage. No Base Set card does this."
       }
     ]
   },
@@ -719,6 +751,22 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-07",
         "text": "Dig is not allowed on the Entrance. Noah's words: \"no, you can't dig on entrance\". It settles the open question whether a Digger (Molediga Ralph, a Transformed Ralph Branch, is the only Party-side Digger in the Base Set) may Dig while it stands on the Entrance. (Noah Cloud to Skill Keeper, 2026-12-07 03:07 AKST.)"
+      },
+      {
+        "date": "2026-12-09",
+        "text": "A Move is a pool of move points. Declaring a Move spends 1 AP and gives the card move points equal to its move where it stands. Each step of one Sector space (up or down its Lane) uses 1 point; it may turn back (up 1, down 1, up 1 again) and may stop before the points run out. Entering a Sector applies that Sector's move change at once, to the points left: Traccoon (Nimble) moving into a City Sector gains +2 points to use; a card leaving a Sector with its points full and entering a Water Sector that gives -2 loses 2 at once. Entering a Sector makes it activate as soon as the card moves into it."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Attacking spends 1 AP and lets the explorer choose a legal target within range. Activated abilities cost their printed AP."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Yes: the unit menu's Items entry is the rulebook's Swap Items (equip, pack, or hand an Item to another card), one entry, 1 AP."
+      },
+      {
+        "date": "2026-12-10",
+        "text": "Owner, 2026-12-10: as read. A Nomster whose Move is cut short on a space another of its explorer's Nomsters holds stops on the last free space it walked through; paused on its first step into a Sector for its ENTER lines, it may stand on the Ally's space it is passing."
       }
     ]
   },
@@ -769,6 +817,10 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-05",
         "text": "When both explorers have triggers waiting, the active (or attacking) explorer orders all of them."
+      },
+      {
+        "date": "2026-12-11",
+        "text": "Owner, 2026-12-11: go with the rulebook (p.13). The attacking explorer orders a card's several DEFENSE triggers; this replaces the 2026-11-29 ruling that the defender orders them."
       }
     ]
   },
@@ -847,6 +899,10 @@ export const TERMS: Term[] = [
       {
         "date": "2026-12-05",
         "text": "The XP Prize is paid at the end of Combat (rulebook p.14), not at the KO."
+      },
+      {
+        "date": "2026-12-11",
+        "text": "Owner, 2026-12-11: go with the rulebook (p.13). The attacking explorer orders a card's several DEFENSE triggers; this replaces the 2026-11-29 ruling that the defender orders them."
       }
     ]
   },
@@ -963,7 +1019,12 @@ export const TERMS: Term[] = [
     "page": "p25",
     "match": null,
     "text": "An Action which deals Damage equal to the Attack Power of a chosen Champion or Nomster to a targeted card within range. (Printed glossary, rulebook v1.1 printed page v, verbatim; read from artifacts/rulebook-pages/p25.png on 2026-12-07.)",
-    "rulings": []
+    "rulings": [
+      {
+        "date": "2026-12-09",
+        "text": "Attacking spends 1 AP and lets the explorer choose a legal target within range. Activated abilities cost their printed AP."
+      }
+    ]
   },
   {
     "id": "attack-power",
@@ -1067,7 +1128,36 @@ export const TERMS: Term[] = [
     "page": "p27",
     "match": null,
     "text": "An action that moves a card's Location Marker forward or backward in the Dungeon by a certain number of spaces. Only cards with a Move Stat may declare a Move, which must be less than or equal to their current Move Stat + active modifiers. Move Stat represents how many spaces that card can Move forwards or backwards for 1AP cost, before modifiers. A card is permitted to Move as many times in a turn as its AP allows. (Printed glossary, rulebook v1.1 printed page vii, verbatim; read from artifacts/rulebook-pages/p27.png on 2026-12-07.)",
-    "rulings": []
+    "rulings": [
+      {
+        "date": "2026-12-09",
+        "text": "A Move is a pool of move points. Declaring a Move spends 1 AP and gives the card move points equal to its move where it stands. Each step of one Sector space (up or down its Lane) uses 1 point; it may turn back (up 1, down 1, up 1 again) and may stop before the points run out. Entering a Sector applies that Sector's move change at once, to the points left: Traccoon (Nimble) moving into a City Sector gains +2 points to use; a card leaving a Sector with its points full and entering a Water Sector that gives -2 loses 2 at once. Entering a Sector makes it activate as soon as the card moves into it."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "A Sector activates only the first time a card enters it in one Move; stepping back into it in the same Move does not activate it again."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Yes: a card may step through a space it cannot stop on (its own Nomster there, or a Nomster it may Pass); Stop is offered only where it may stand."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Replaces the answer given earlier the same day: a Sector activates every time a card enters it, even within one Move (up 1, down 1, up 1 activates it each time it enters). Its move change applies to the points left on each entry."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "No: a Sector activates every time a card enters it, even in one Move; its move change applies on each entry."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Move pool, leaving a Sector: the points follow the card's move where it stands. Leaving a City Sector takes Nimble's +2 back; leaving a Water Sector that gave -2 gives the 2 back. Points left = the card's move where it stands, less the steps taken in this Move."
+      },
+      {
+        "date": "2026-12-09",
+        "text": "Nimble is bonus movement spent after regular movement; a card cannot gain it again and again by bouncing between Sectors. Confirmed: the Move pool already does this, since points left = the card's move where it stands less the steps taken in the Move (in a City Sector Traccoon has 3 + 2, outside it 3; each step costs 1, so stepping in and out gains nothing)."
+      }
+    ]
   },
   {
     "id": "nomster",
@@ -1175,6 +1265,10 @@ export const GENE_RULINGS: Record<string, TermRuling[]> = {
     {
       "date": "2026-12-01",
       "text": "Confirmed: a Relic is Called in the Party phase for its green cost in XP. It has no Genetics of its own, Regional Effects do not touch it, and KOing one gives no XP and does not trigger Hunter or Boost (a Relic is not an Enemy)."
+    },
+    {
+      "date": "2026-12-11",
+      "text": "Owner, 2026-12-11: KO'ing a Nomster awards XP (its XP Prize), the Hunter gene awards XP, and the Boost gene gives back AP for a KO; the AI players must understand all of these. When an AI player sees a card it needs to know exactly what each mechanic is and how it works."
     }
   ],
   "quick-reflexes": [
@@ -1191,13 +1285,30 @@ export const GENE_RULINGS: Record<string, TermRuling[]> = {
       "text": "Quick Reflex 'within range' means the defending card could legally Attack the Attacker: Sector distance and Flying both count."
     }
   ],
-  "nimble": [],
+  "nimble": [
+    {
+      "date": "2026-12-09",
+      "text": "A Move is a pool of move points. Declaring a Move spends 1 AP and gives the card move points equal to its move where it stands. Each step of one Sector space (up or down its Lane) uses 1 point; it may turn back (up 1, down 1, up 1 again) and may stop before the points run out. Entering a Sector applies that Sector's move change at once, to the points left: Traccoon (Nimble) moving into a City Sector gains +2 points to use; a card leaving a Sector with its points full and entering a Water Sector that gives -2 loses 2 at once. Entering a Sector makes it activate as soon as the card moves into it."
+    },
+    {
+      "date": "2026-12-09",
+      "text": "Move pool, leaving a Sector: the points follow the card's move where it stands. Leaving a City Sector takes Nimble's +2 back; leaving a Water Sector that gave -2 gives the 2 back. Points left = the card's move where it stands, less the steps taken in this Move."
+    },
+    {
+      "date": "2026-12-09",
+      "text": "Nimble is bonus movement spent after regular movement; a card cannot gain it again and again by bouncing between Sectors. Confirmed: the Move pool already does this, since points left = the card's move where it stands less the steps taken in the Move (in a City Sector Traccoon has 3 + 2, outside it 3; each step costs 1, so stepping in and out gains nothing)."
+    }
+  ],
   "siphon": [],
   "defense-mechanism": [],
   "boost": [
     {
       "date": "2026-12-01",
       "text": "Confirmed: a Relic is Called in the Party phase for its green cost in XP. It has no Genetics of its own, Regional Effects do not touch it, and KOing one gives no XP and does not trigger Hunter or Boost (a Relic is not an Enemy)."
+    },
+    {
+      "date": "2026-12-11",
+      "text": "Owner, 2026-12-11: KO'ing a Nomster awards XP (its XP Prize), the Hunter gene awards XP, and the Boost gene gives back AP for a KO; the AI players must understand all of these. When an AI player sees a card it needs to know exactly what each mechanic is and how it works."
     }
   ],
   "tough-skin": [

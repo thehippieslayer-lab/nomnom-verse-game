@@ -137,7 +137,17 @@ export type Effect =
    * `local-allies`: every card the controller has in play in this card's Sector ("Local Allies Heal 3").
    * `near-allies`: the same, in this card's Sector or an Adjacent one ("all Local and Adjacent Allies"). One roll for all.
    */
-  | { do: "heal"; who: EffectWho | "any-ally" | "party" | "local-allies" | "near-allies"; amount: number | "roll" | "full" }
+  | {
+      do: "heal";
+      who: EffectWho | "any-ally" | "party" | "local-allies" | "near-allies";
+      amount: number | "roll" | "full";
+      /**
+       * A Heal stops at the card's maximum hearts unless an effect says so (owner, 2026-12-10: "Healing can only restore
+       * up to maximum heart, not give extra"; keep "unless an effect says so" for future cards). `aboveMax`: this Heal may
+       * go above the maximum, as extra hearts. No Base Set card prints it.
+       */
+      aboveMax?: true;
+    }
   /**
    * "Gain +2 power until the end of turn"; `synergy`: "gain Water Synergy until the end of turn".
    * `allies`: every card the controller has in play, this one included, of class `type` ("to Kaiju Hunter Allies").
@@ -323,7 +333,7 @@ export type Effect =
    * The rest of a Move after it entered a Sector mid-walk (owner rulings 2026-12-06: steps are walked one at a time;
    * the first step in is entering, so that Sector's ENTER lines resolve there, then the walk goes on if it still can).
    */
-  | { do: "walk-on"; dest: number; steps: number; start: number }
+  | { do: "walk-on"; dest: number; steps: number; start: number; /** The Move's move, fixed where it started. */ allow?: number }
   /** "Pay to Call an Artifact or Mod from Discard into play" (Zoe's Garage): the explorer picks the card and the Ally. */
   | { do: "call-from-discard"; types: string[] }
   /** "Discard 1 to deal X Damage to any Local, where X is the Calling Cost of the discard" (Hush Street Alley). */
@@ -447,6 +457,8 @@ export type Keyword =
   | "nullify-attack-damage"
   | "immune-aoe"
   | "cannot-be-healed"
+  /** Heals on this card may go above its maximum hearts (owner, 2026-12-10: "unless an effect says so"; no Base Set card). */
+  | "heal-above-max"
   | "cannot-be-stunned"
   /** Truth Seeker: Local Enemies roll a d6 whenever they declare an Action; if odds, Cancel it. */
   | "truth-seeker"
@@ -602,7 +614,10 @@ export type Inst = {
   /** Spaces along this card's Lane in walking order (see board.ts). -1 is the Entrance. */
   space: number;
   hearts: number;
+  /** Damage taken. Below 0 only for hearts healed above the maximum (`aboveMax`), which later damage takes first. */
   damage: number;
+  /** Healed above its maximum hearts by an effect that allows it: its damage may then be below 0. */
+  healedAbove?: true;
   ap: number;
   resting: boolean;
   level: number;
@@ -685,6 +700,8 @@ export type GameState = {
    * Sector … until this card leaves"): read `cardId`'s rules there instead of the Sector card's. Its spaces stay.
    */
   rewrites?: { owner: 0 | 1; index: number; cardId: string; source: string }[];
+  /** A declared Move whose Sector MOVE line has yet to resolve: it does when the Move resolves (rulebook p.15). */
+  moveLinePending?: string;
   /** Set for a moment by a MOVE line that cancels the Move being declared. */
   cancelMove?: boolean;
   /**
@@ -696,6 +713,11 @@ export type GameState = {
   moving?: string;
   moveSteps?: number;
   moveFrom?: number;
+  /**
+   * The move a declared Move has, fixed where it started (owner ruling 2026-12-11: "Move bonuses apply when moving from
+   * the sector in one long move"): the Sector it leaves sets it for the whole Move.
+   */
+  moveAllow?: number;
   /** K13: what the last action did, as data (journal.ts). Replaced by each action. */
   events?: import("./journal.ts").GameEvent[];
   /** How much of the game is on (RulesStage). Unset: 3, the full game. */
@@ -748,6 +770,8 @@ export type Combat = {
   order?: string[];
   /** Response window (p.16): who has the chance to respond now, and whether it has closed. */
   priority?: 0 | 1;
+  /** Passes in a row since the last Response: the window closes at 2 (rulebook p.16, owner ruling 2026-12-11). */
+  passes?: number;
   closed?: boolean;
   /** An Attack made off turn by a trigger (Sword Head): play goes back to this explorer when it ends. */
   resume?: 0 | 1;
@@ -761,14 +785,17 @@ export type Combat = {
 
 /**
  * A Response window on a declared Move or Activate (rulebook p.16). The action has been paid for and
- * waits here; it resolves once each explorer has had their one chance (owner ruling 2026-12-01).
+ * waits here; it resolves once both explorers have passed in a row (rulebook p.16, owner ruling 2026-12-11).
  */
 export type Respond = {
-  /** A Call too (owner ruling 2026-12-05: a Call can be responded to); it is paid for, and placed when the window closes. */
-  action: Extract<GameAction, { type: "move" | "activate" | "call" }>;
+  /** A Call too (owner ruling 2026-12-05: a Call can be responded to); it is paid for, and placed when the window closes.
+   *  A Level-Up too (owner, 2026-12-11, rulebook p.11 and p.vi): paid for, and it and its effects resolve when the window closes. */
+  action: Extract<GameAction, { type: "move" | "activate" | "call" | "level_up" }>;
   /** Whose action it is; play returns to them. */
   actor: 0 | 1;
   priority: 0 | 1;
+  /** Passes in a row since the last Response: the window closes at 2. */
+  passes?: number;
   /** Responses made in this window, oldest first. They resolve last in, first out, all in one go. */
   pending?: Job[][];
 };

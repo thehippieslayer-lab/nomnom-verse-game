@@ -14,6 +14,7 @@
 // scripts/publish-installers.mjs when the owner says.
 import { execSync } from "node:child_process";
 import { readdirSync, rmSync } from "node:fs";
+import { artifactArg } from "./installer-args.mjs";
 
 const args = process.argv.slice(2);
 const only = args.includes("--linux") ? "linux" : args.includes("--win") ? "win" : process.platform === "win32" ? null : "linux";
@@ -27,8 +28,6 @@ const run = (cmd, env = {}) => execSync(cmd, { stdio: "inherit", env: { ...proce
 console.log(`installers: version ${version} (${label} UTC)`);
 rmSync("release", { recursive: true, force: true });
 run("node scripts/desktop-build.mjs", { NN_VERSION: version });
-// cmd.exe on Windows does not treat single quotes as quotes; sh would expand ${ext} inside double quotes.
-const q = process.platform === "win32" ? '"' : "'";
-if (only !== "win") run(`npx electron-builder --linux deb --publish never ${q}-c.deb.artifactName=NomNom-Verse-Ubuntu-${label}.\${ext}${q}`);
-if (only !== "linux") run(`npx electron-builder --win nsis --publish never ${q}-c.nsis.artifactName=NomNom-Verse-Setup-${label}.\${ext}${q}`);
+if (only !== "win") run(`npx electron-builder --linux deb --publish never ${artifactArg("deb", `NomNom-Verse-Ubuntu-${label}`)}`);
+if (only !== "linux") run(`npx electron-builder --win nsis --publish never ${artifactArg("nsis", `NomNom-Verse-Setup-${label}`)}`);
 console.log("installers: in release/\n  " + readdirSync("release").filter((f) => !f.endsWith("-unpacked") && f !== "builder-debug.yml").join("\n  "));

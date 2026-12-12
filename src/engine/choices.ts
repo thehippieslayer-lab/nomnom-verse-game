@@ -248,7 +248,7 @@ export function resolveChoice(s: GameState, then: Pending["then"], value: string
       const j = s.stack.find((x) => x.id === ctx.job);
       if (j) j.may = false;
       const t = s.inst.find((i) => i.id === value);
-      if (t) heal(s, t, Number(ctx.n));
+      if (t) heal(s, t, Number(ctx.n), false, !!ctx.aboveMax);
       return;
     }
     case "destroy-item": {

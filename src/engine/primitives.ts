@@ -67,7 +67,7 @@ export function runEffect(s: GameState, j: Job, e: Effect): void {
   switch (e.do) {
     case "walk-on": {
       // The rest of a Move after the Sector it walked into had its say (owner rulings 2026-12-06).
-      if (self && ON_BOARD.has(self.loc) && currentHearts(s, self) > 0) walk(s, self, e.dest, e.steps, e.start);
+      if (self && ON_BOARD.has(self.loc) && currentHearts(s, self) > 0) walk(s, self, e.dest, e.steps, e.start, e.allow);
       return;
     }
     case "heal": {
@@ -81,7 +81,7 @@ export function runEffect(s: GameState, j: Job, e: Effect): void {
         const group = s.inst.filter(
           (x) => x.owner === j.owner && currentHearts(s, x) > 0 && (e.who === "party" ? x.loc === "party" : ON_BOARD.has(x.loc) && near(x)),
         );
-        for (const i of group) heal(s, i, n);
+        for (const i of group) heal(s, i, n, false, !!e.aboveMax);
         return;
       }
       if (e.who !== "any-ally") {
@@ -97,7 +97,7 @@ export function runEffect(s: GameState, j: Job, e: Effect): void {
           n *= times;
           log(s, `${name} heals ${times}X here.`);
         }
-        heal(s, t, n);
+        heal(s, t, n, false, !!e.aboveMax);
         return;
       }
       // "Heal N hearts on any Ally": the controller picks one of their other cards in play.
@@ -110,7 +110,7 @@ export function runEffect(s: GameState, j: Job, e: Effect): void {
       }
       const options: ChoiceOption[] = allies.map((i) => ({ label: `Heal ${card(i.cardId).name} by ${n}`, value: i.id }));
       if (j.may) options.push({ label: "Decline", value: null });
-      ask(s, j.owner, `${name}: heal any Ally by ${n}`, options, { do: "heal-ally", ctx: { n, job: j.id } });
+      ask(s, j.owner, `${name}: heal any Ally by ${n}`, options, { do: "heal-ally", ctx: { n, job: j.id, ...(e.aboveMax ? { aboveMax: 1 } : {}) } });
       return;
     }
     case "damage": {

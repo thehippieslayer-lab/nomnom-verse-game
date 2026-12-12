@@ -1,14 +1,16 @@
-// Response windows (rulebook p.16; owner rulings 2026-12-01): one window per action, the opposing explorer first.
+// Response windows (rulebook p.16; owner ruling 2026-12-11: the book is right): one window per action, the opposing
+// explorer first, then the explorers in turn, as many Responses as they like, until both pass in a row.
 // Split out of engine.ts in K10 with no change in behaviour.
 import { card } from "../data/cards.ts";
-import { describeSpace, laneOf, local, sectorOf } from "./board.ts";
-import { hasKeyword, moveAt, printsKeyword } from "./stats.ts";
+import { describeSpace, laneOf, local, sectorOf, sectorRules } from "./board.ts";
+import { IN_PLAY, hasKeyword, moveAt, printsKeyword } from "./stats.ts";
+import { hasFlag } from "./effects.ts";
 import type { GameAction, GameState, Inst, Job, Respond } from "./types.ts";
 import { calledInto, collect, drain, emit, imposingJobs, job, pushJobs } from "./events.ts";
-import { spawn } from "./setup.ts";
+import { draw, spawn } from "./setup.ts";
 import { nomsterOn } from "./reach.ts";
 import { releasable } from "./gear.ts";
-import { ON_BOARD, activateLine, currentHearts, log, rival, roll, warpLine } from "./query.ts";
+import { ON_BOARD, activateLine, currentHearts, defOf, log, rival, roll, warpLine } from "./query.ts";
 
 /** Give the turn to `who`, now or once the waiting decisions are answered. */
 export function handTo(s: GameState, who: 0 | 1): void {
@@ -42,23 +44,26 @@ export function responses(s: GameState, who: 0 | 1): GameAction[] {
 }
 
 /** The open Response window, whichever kind it is. */
-export function openWindow(s: GameState): { priority?: 0 | 1; pending?: Job[][] } | null {
+export function openWindow(s: GameState): { priority?: 0 | 1; passes?: number; pending?: Job[][] } | null {
   if (s.window) return s.window;
   return s.combat && s.combat.step === "response" && !s.combat.closed ? s.combat : null;
 }
 
 /**
- * A Response was made. The explorer who made it keeps their chance: they may make more Responses, then pass
- * (owner ruling 2026-12-01: any number in one chance; a Response opens no window of its own).
+ * A Response was made (rulebook p.16, owner ruling 2026-12-11): "Each time a Response is declared, the opponent has a
+ * chance to respond to it … in alternating order, until there are no further Responses." The chance goes to the other
+ * explorer when they have a Response to make; otherwise it stays with this one, who may make more or pass.
  */
 export function afterResponse(s: GameState, by: 0 | 1): void {
   const w = openWindow(s);
   if (!w) return;
-  w.priority = by;
-  handTo(s, by);
+  w.passes = 0;
+  const next = responses(s, rival(by)).length ? rival(by) : by;
+  w.priority = next;
+  handTo(s, next);
 }
 
-/** The window has closed: its Responses resolve first in, last out, all in one go (p.16; owner rulings 2026-12-01). */
+/** The window has closed: its Responses resolve first in, last out, all in one go (p.16). */
 export function resolveResponses(s: GameState, w: { pending?: Job[][] }): void {
   const waiting = (w.pending ?? []).reverse();
   w.pending = [];
@@ -66,14 +71,17 @@ export function resolveResponses(s: GameState, w: { pending?: Job[][] }): void {
 }
 
 /**
- * The explorer with the chance passes (owner ruling 2026-12-01). Each explorer gets one chance per action:
- * the opposing explorer first, then the acting explorer, who may respond to their own action. A chance
- * is skipped when that explorer has nothing to respond with. True when the window closes.
+ * The explorer with the chance passes. The window closes when both have passed in a row with no Response between
+ * (rulebook p.16, owner ruling 2026-12-11; this replaces 2026-12-01's one chance each). An explorer with nothing to
+ * respond with passes without being asked. True when the window closes.
  */
-export function passWindow(s: GameState, w: { priority?: 0 | 1 }, actor: 0 | 1): boolean {
-  if (w.priority !== actor && responses(s, actor).length) {
-    w.priority = actor;
-    s.active = actor;
+export function passWindow(s: GameState, w: { priority?: 0 | 1; passes?: number }, actor: 0 | 1): boolean {
+  const passer = w.priority ?? rival(actor);
+  w.passes = (w.passes ?? 0) + 1;
+  const other = rival(passer);
+  if (w.passes < 2 && responses(s, other).length) {
+    w.priority = other;
+    s.active = other;
     return false;
   }
   return true;
@@ -81,8 +89,7 @@ export function passWindow(s: GameState, w: { priority?: 0 | 1 }, actor: 0 | 1):
 
 /**
  * A Move or Activate was declared and paid for. It waits in a Response window when either explorer can
- * respond: the other explorer's chance first, then the actor's own (owner ruling 2026-12-01); otherwise
- * it resolves now.
+ * respond: the other explorer's chance first (rulebook p.16); otherwise it resolves now.
  */
 export function declare(s: GameState, a: Respond["action"], actor: 0 | 1): void {
   const first = responses(s, rival(actor)).length ? rival(actor) : responses(s, actor).length ? actor : null;
@@ -90,7 +97,7 @@ export function declare(s: GameState, a: Respond["action"], actor: 0 | 1): void 
     resolveDeclared(s, a);
     return;
   }
-  s.window = { action: a, actor, priority: first };
+  s.window = { action: a, actor, priority: first, passes: 0 };
   s.active = first;
   log(s, "Response window.");
 }
@@ -102,7 +109,28 @@ export function resolveDeclared(s: GameState, a: Respond["action"]): void {
   }
   const i = s.inst.find((x) => x.id === a.instId);
   if (!i) return;
+  if (a.type === "level_up") {
+    levelUp(s, i);
+    return;
+  }
   if (a.type === "move") {
+    // MOVE (rulebook p.15, owner ruling 2026-12-11): "Effect triggers whenever this card resolves a Move", once per Move,
+    // after any Responses to it (p.15: a Trigger whose condition is an Action resolves right after its Responses) and
+    // before the card walks, so "Cancel that Move" and a Warp still take the Move's place.
+    if (s.moveLinePending === i.id) {
+      delete s.moveLinePending;
+      pushJobs(s, collect(s, "MOVE", i));
+      if (s.cancelMove) {
+        delete s.cancelMove;
+        delete s.moving;
+        delete s.moveSteps;
+        delete s.moveFrom;
+        delete s.moveAllow;
+        log(s, "The Move does not happen.");
+        return;
+      }
+      if (!s.inst.includes(i) || currentHearts(s, i) <= 0) return;
+    }
     // Within a declared Move the steps already taken count against the card's move (owner, 2026-12-09).
     walk(s, i, a.space, s.moving === i.id ? (s.moveSteps ?? 0) : 0);
     return;
@@ -120,10 +148,15 @@ export function resolveDeclared(s: GameState, a: Respond["action"]): void {
  * stops there while that Sector's ENTER lines resolve (Traccoon's AOE, an Enemy Purreocelium or Yokey), then a
  * `walk-on` job carries it on toward `dest`, if it is still in play and has move left. `steps`: spent so far.
  */
-export function walk(s: GameState, i: Inst, dest: number, steps: number, start = i.space < 0 ? -1 : i.space): void {
+export function walk(s: GameState, i: Inst, dest: number, steps: number, start = i.space < 0 ? -1 : i.space, given?: number): void {
   const dir = dest > (i.space < 0 ? -1 : i.space) ? 1 : -1;
   let moved = false;
-  while (i.space !== dest && steps < moveAt(s, i, i.space) && currentHearts(s, i) > 0) {
+  // The move this Move has, fixed where it started (owner ruling 2026-12-11: a Sector's move bonus applies from the
+  // Sector the Move leaves, for one long Move; entering another Sector on the way does not change it).
+  const allow = given ?? (s.moving === i.id && s.moveAllow !== undefined ? s.moveAllow : moveAt(s, i, i.space));
+  // A move held at 0 by an effect (Purreocelium: "reduce their move to 0 until the end of turn", an ENTER line that a
+  // card passing through sets off) still stops the walk: that is not a Sector's move bonus.
+  while (i.space !== dest && steps < allow && !hasFlag(s, i, "move-zero") && currentHearts(s, i) > 0) {
     const from = sectorOf(s, i)?.k;
     const was = i.space < 0 ? -1 : i.space;
     const next = was + dir;
@@ -139,7 +172,7 @@ export function walk(s: GameState, i: Inst, dest: number, steps: number, start =
       if (enters.length && i.space !== dest) {
         log(s, `${card(i.cardId).name} walks into ${describeSpace(s, laneOf(i), i.space)}.`);
         pushJobs(s, enters);
-        const on: Job = { id: `j${s.nextInst++}`, owner: i.owner, cardId: i.cardId, event: "MOVE", self: i.id, at: { ...i }, effects: [{ do: "walk-on", dest, steps, start }], batch: s.nextInst++, ordered: true, started: true };
+        const on: Job = { id: `j${s.nextInst++}`, owner: i.owner, cardId: i.cardId, event: "MOVE", self: i.id, at: { ...i }, effects: [{ do: "walk-on", dest, steps, start, allow }], batch: s.nextInst++, ordered: true, started: true };
         s.stack.push(on);
         drain(s);
         return;
@@ -203,4 +236,25 @@ export function cancelledOnDeclare(s: GameState, a: GameAction): boolean {
     }
   }
   return false;
+}
+
+/**
+ * A Level-Up resolves (owner, 2026-12-11; rulebook p.11): after its Responses, the card gains its level and its effects
+ * follow. A card KO'd or gone from play by then gains nothing; the XP stays spent, as an Attack's AP does when cancelled.
+ */
+function levelUp(s: GameState, i: Inst): void {
+  if (!IN_PLAY.has(i.loc) || currentHearts(s, i) <= 0) {
+    log(s, `${card(i.cardId).name} is gone: the Level-Up does not happen.`);
+    return;
+  }
+  const p = s.players[i.owner]!;
+  i.level += 1;
+  log(s, `${defOf(i).name} levels to ${i.level}.`);
+  // Gemstone Oasis: "Whenever you Level-Up a Local Ally, Draw 1."
+  if (hasKeyword(s, i, "level-draw")) {
+    draw(p, 1);
+    const at = sectorOf(s, i)!;
+    log(s, `${p.name} draws 1 (${card(sectorRules(s, at.owner, at.index)).name}).`);
+  }
+  emit(s, "LEVEL", i);
 }
