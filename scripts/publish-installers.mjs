@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const dry = args.includes("--dry");
 const toAt = args.indexOf("--to");
 const to = toAt >= 0 ? args[toAt + 1] : undefined;
-const note = args.find((a, k) => !a.startsWith("--") && k !== toAt + 1);
+const note = args.find((a, k) => !a.startsWith("--") && (toAt < 0 || k !== toAt + 1));
 if (toAt >= 0 && !to?.startsWith("v")) {
   console.error("publish-installers: --to needs a Release tag, like --to v0.1.202612160853");
   process.exit(2);
