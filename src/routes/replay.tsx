@@ -1,5 +1,5 @@
 import { preloadMatch } from "@/lib/preload";
-import { Playmat } from "@/components/game/Playmat";
+import { RowBoard } from "@/components/game/RowBoard";
 import { DungeonMap } from "@/components/replay/DungeonMap";
 import { setMusic, unlockAudio } from "@/components/game/table/audio";
 import { canExport, exportDesktop, startExport, type ExportProgress } from "@/components/replay/exporter";
@@ -321,9 +321,9 @@ function Replay() {
             )}
             <div className={`grid min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_320px] ${map ? "hidden" : ""}`}>
               <div className="flex min-h-0 items-start justify-center overflow-auto">
-                <div className="flex flex-col gap-1" style={{ width: "min(100%, calc((100dvh - 230px) * 0.901))" }}>
-                  <Playmat state={s} owner={1} flipped onInspect={() => undefined} />
-                  <Playmat state={s} owner={0} flipped={false} onInspect={() => undefined} />
+                {/* The board in one row, as /play draws it (owner, 2026-12-14). */}
+                <div className="flex w-full flex-col gap-1">
+                  <RowBoard state={s} near={0} onInspect={() => undefined} />
                 </div>
               </div>
               <ul className="nn-panel min-h-0 overflow-auto p-2 text-xs">

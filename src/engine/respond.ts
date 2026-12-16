@@ -6,7 +6,7 @@ import { describeSpace, laneOf, local, sectorOf, sectorRules } from "./board.ts"
 import { IN_PLAY, hasKeyword, moveAt, printsKeyword } from "./stats.ts";
 import { hasFlag } from "./effects.ts";
 import type { GameAction, GameState, Inst, Job, Respond } from "./types.ts";
-import { calledInto, collect, drain, emit, imposingJobs, job, pushJobs } from "./events.ts";
+import { actionResolved, called, collect, drain, emit, entering, job, pushJobs } from "./events.ts";
 import { draw, spawn } from "./setup.ts";
 import { nomsterOn } from "./reach.ts";
 import { releasable } from "./gear.ts";
@@ -138,7 +138,7 @@ export function resolveDeclared(s: GameState, a: Respond["action"]): void {
   const line = activateLine(s, i, a);
   if (!line) return;
   log(s, `${card(i.cardId).name} uses ${line.a.name ?? card(a.cardId).name}.`);
-  pushJobs(s, [job(s, i.owner, a.cardId, "ACTIVATE", i, line.a.do), ...imposingJobs(s, i)]);
+  actionResolved(s, i, [job(s, i.owner, a.cardId, "ACTIVATE", i, line.a.do)]);
 }
 
 /**
@@ -154,6 +154,7 @@ export function walk(s: GameState, i: Inst, dest: number, steps: number, start =
   // The move this Move has, fixed where it started (owner ruling 2026-12-11: a Sector's move bonus applies from the
   // Sector the Move leaves, for one long Move; entering another Sector on the way does not change it).
   const allow = given ?? (s.moving === i.id && s.moveAllow !== undefined ? s.moveAllow : moveAt(s, i, i.space));
+  let last: Job[] = [];
   // A move held at 0 by an effect (Purreocelium: "reduce their move to 0 until the end of turn", an ENTER line that a
   // card passing through sets off) still stops the walk: that is not a Sector's move bonus.
   while (i.space !== dest && steps < allow && !hasFlag(s, i, "move-zero") && currentHearts(s, i) > 0) {
@@ -165,20 +166,24 @@ export function walk(s: GameState, i: Inst, dest: number, steps: number, start =
     i.space = next;
     steps++;
     moved = true;
-    for (const b of passed) pushJobs(s, collect(s, "PASS", i, b));
+    // What this step sets off, at one moment, in one batch (owner, 2026-12-15: "Order them together"): the PASS lines
+    // for every Enemy stepped past, and the ENTER lines of a Sector stepped into.
     const now = sectorOf(s, i)?.k;
-    if (now !== undefined && now !== from) {
-      const enters = [...collect(s, "ENTER", i), ...collect(s, "ENEMY_ENTERS", i)];
-      if (enters.length && i.space !== dest) {
-        log(s, `${card(i.cardId).name} walks into ${describeSpace(s, laneOf(i), i.space)}.`);
-        pushJobs(s, enters);
-        const on: Job = { id: `j${s.nextInst++}`, owner: i.owner, cardId: i.cardId, event: "MOVE", self: i.id, at: { ...i }, effects: [{ do: "walk-on", dest, steps, start, allow }], batch: s.nextInst++, ordered: true, started: true };
-        s.stack.push(on);
-        drain(s);
-        return;
-      }
-      if (enters.length) pushJobs(s, enters);
+    const entered = now !== undefined && now !== from;
+    const enters = entered ? entering(s, i) : [];
+    const stepJobs = [...passed.flatMap((b) => collect(s, "PASS", i, b)), ...enters];
+    if (enters.length && i.space !== dest) {
+      log(s, `${card(i.cardId).name} walks into ${describeSpace(s, laneOf(i), i.space)}.`);
+      pushJobs(s, stepJobs);
+      const on: Job = { id: `j${s.nextInst++}`, owner: i.owner, cardId: i.cardId, event: "MOVE", self: i.id, at: { ...i }, effects: [{ do: "walk-on", dest, steps, start, allow }], batch: s.nextInst++, ordered: true, started: true };
+      s.stack.push(on);
+      drain(s);
+      return;
     }
+    // The last step's lines come with the Move's own resolving (Imposing) below; any other step's resolve now, before
+    // the next step (a PASS line may stop the walk).
+    if (i.space === dest || steps >= allow) last = stepJobs;
+    else pushJobs(s, stepJobs);
   }
   // Cut short on a space another of its explorer's Nomsters holds (Nomsters never share a space): it stops on the last
   // free space it walked through instead (a reading, 2026-12-06).
@@ -186,7 +191,7 @@ export function walk(s: GameState, i: Inst, dest: number, steps: number, start =
     while (i.space !== start && nomsterOn(s, i.owner, i.space, i.id)) i.space -= dir;
   }
   if (moved) log(s, `${card(i.cardId).name} moves to ${describeSpace(s, laneOf(i), i.space)}${i.space !== dest ? " and can go no further" : ""}.`);
-  pushJobs(s, imposingJobs(s, i));
+  actionResolved(s, i, last);
 }
 
 /**
@@ -198,14 +203,12 @@ export function placeCall(s: GameState, a: Extract<GameAction, { type: "call" }>
   const p = s.players[a.dest === "party" ? s.window?.actor ?? s.active : s.window?.actor ?? s.active]!;
   if (a.dest === "party") {
     const body = spawn(s, a.cardId, p.id, "party", a.slot, { resting: false, ap: c.baseAP ?? 0, space: a.space ?? -1, level: 0, enteredThisTurn: !a.returnAlly });
-    emit(s, "CALL", body);
-    calledInto(s, body);
+    called(s, body);
     return;
   }
   if (a.space == null) return;
   const body = spawn(s, a.cardId, p.id, "nomster", a.slot, { resting: false, ap: c.baseAP!, space: a.space });
-  emit(s, "CALL", body);
-  calledInto(s, body);
+  called(s, body);
 }
 
 /**

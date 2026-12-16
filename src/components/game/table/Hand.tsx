@@ -70,14 +70,46 @@ export function HandList({
   selected,
   onKey,
   onInspect,
+  row = false,
 }: {
   cards: string[];
   sources: Set<string>;
   selected: string | null;
   onKey: (key: string) => void;
   onInspect: (cardId: string) => void;
+  /** Along the bottom of the screen (the one-row board; owner, 2026-12-14: "move hand back to the bottom screen"):
+   * each card's whole face, side by side. */
+  row?: boolean;
 }) {
   if (!cards.length) return <p className="p-2 text-sm text-muted">No cards in hand.</p>;
+  if (row)
+    return (
+      <ul className="flex h-full items-stretch gap-2" aria-label="Your hand">
+        {cards.map((id, k) => {
+          const c = CARD_BY_ID[id];
+          if (!c) return null;
+          const key = `hand:${id}`;
+          const live = sources.has(key);
+          const sel = selected === key;
+          return (
+            <li key={`${id}#${k}`} className="h-full shrink-0">
+              <button
+                type="button"
+                title={c.label ?? c.name}
+                data-key={key}
+                data-kind="card"
+                onClick={() => (live ? onKey(key) : onInspect(id))}
+                className={`relative block aspect-[5/7] h-full overflow-hidden rounded-[8px] border-2 transition-transform hover:-translate-y-1 ${
+                  sel ? "border-sky-300 ring-2 ring-sky-300" : live ? "border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]" : "border-[#2b3a5e] opacity-85"
+                }`}
+              >
+                <img src={cardImage(c, "md")} alt={c.label ?? c.name} draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    );
   return (
     <ul className="flex flex-col gap-1.5" aria-label="Your hand">
       {cards.map((id, k) => {

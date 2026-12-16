@@ -12,7 +12,7 @@ import { heartsLeft } from "@/engine/engine";
 import { explain, genes, stat, type Part } from "@/engine/stats";
 import type { StatKey } from "@/engine/types";
 import type { GameState, Inst } from "@/engine/types";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "@/components/ui/CardFace";
 
 const IMG = 250;
@@ -124,6 +124,7 @@ export function CardPopover({
   state,
   onRead,
   onClose,
+  extra,
 }: {
   anchor: Element | null;
   cardId: string;
@@ -132,6 +133,8 @@ export function CardPopover({
   state: GameState;
   onRead: () => void;
   onClose: () => void;
+  /** More to read about it: its lore, its full art (the table's links). */
+  extra?: ReactNode;
 }) {
   const [, redraw] = useState(0);
   // Its real height once drawn, so it is placed wholly on screen.
@@ -212,6 +215,7 @@ export function CardPopover({
           <button type="button" onClick={onRead} className="self-start text-[11px] text-muted underline">
             Read the card's text
           </button>
+          {extra}
         </div>
         <LiveInfo state={state} inst={inst} cardId={cardId} />
         {/* T7: the printed text, with every rule term and gene tappable for its rule. */}

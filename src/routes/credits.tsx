@@ -25,6 +25,20 @@ function artists(): { name: string; cards: number }[] {
   return [...count].map(([name, cards]) => ({ name, cards })).sort((a, b) => b.cards - a.cards || a.name.localeCompare(b.name));
 }
 
+/** The NomNom team, with their roles as the NomNomicon's news posts give them (read 2026-12-12). */
+const TEAM: [string, string][] = [
+  ["Victor Larson (@SenpaiSlik)", "Creator, art director and world builder; co-founder of NomNom Verse"],
+  ["Tessa Jones (@tyranitessa)", "The official Art Team"],
+  ["Donovan Diaz", "The official Art Team: concept work, the Sector illustrations"],
+  ["Johnny (@moldypotions)", "R&D specialist and writer"],
+  ["Benjamin (@Senpai | Benjamin)", "Team member"],
+  ["Donny (@grimbytez)", "Finances and Sector artwork"],
+  ["Brian", "Production manager"],
+  ["Hunter George (Can1Live)", "The official theme song"],
+  ["Bryce Pepenbrook", "Voice actor"],
+];
+const GUESTS = ["Emily Nancy", "PONCHO", "Isaac Sky Lee", "Sebastian Botello", "Kris Kampmann", "Wafalo", "AJUCHOA", "Levitzo"];
+
 function Credits() {
   const list = artists();
   return (
@@ -41,7 +55,7 @@ function Credits() {
         <section className="nn-panel p-4">
           <p className="nn-pixel nn-neon-acid !text-[12px]">NOMNOM VERSE</p>
           <p className="mt-2 text-lg">
-            NomNom Verse is a trading card RPG by <b>Senpai Studio</b>, created by Victor Larson. The cards, their art, names and text are © Senpai Studio 2024.
+            NomNom Verse is a trading card RPG by <b>Senpai Studio</b>, created by <b>Victor Larson</b> and made by <b>the Senpai Team</b>, with thanks from the rulebook to <b>the NomNom Verse Research Squad</b>. The cards, their art, names and text are © Senpai Studio 2024.
           </p>
           <p className="mt-2">
             Official site:{" "}
@@ -59,10 +73,36 @@ function Credits() {
           </p>
         </section>
         <section className="nn-panel p-4">
+          <p className="nn-plate nn-pixel nn-neon-acid !text-[10px]">THE NOMNOM TEAM</p>
+          {/* Owner, 2026-12-12: "credit the artists also and game devs"; "the nomnomicon.com has all the info in the news sections". */}
+          <p className="mt-1 text-sm text-muted">As the NomNomicon's news posts name them.</p>
+          <ul className="mt-2 flex flex-col gap-0.5 text-base">
+            {TEAM.map(([who, role]) => (
+              <li key={who} className="flex justify-between gap-3 border-b border-white/5">
+                <span>{who}</span>
+                <span className="text-right text-muted">{role}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm">
+            Guest artists of the Kickstarter: {GUESTS.join(", ")}.
+          </p>
+        </section>
+        <section className="nn-panel p-4">
+          <p className="nn-plate nn-pixel nn-neon-acid !text-[10px]">THE NOMNOMICON</p>
+          {/* Owner, 2026-12-12: "Credit CutThroat for creating and maintaining the NomNomicon". */}
+          <p className="mt-2 text-lg">
+            <a className="text-[#8bd448] underline" href="https://thenomnomicon.com" target="_blank" rel="noreferrer">
+              The NomNomicon
+            </a>
+            , created and maintained by <b>CutThroat</b>: the community's home for NomNom news, rules, decklists, lore and the artist gallery, and the source of much of what this table knows.
+          </p>
+        </section>
+        <section className="nn-panel p-4">
           <p className="nn-plate nn-pixel nn-neon-acid !text-[10px]">MAIN THEME</p>
           {/* Owner, 2026-12-12: "Use the real theme for the titlescreen, Credit Can1Live as the artist." */}
           <p className="mt-2 text-lg">
-            "{MAIN_THEME.title}" by <b>{MAIN_THEME.artist}</b>, on the title screen. The songs of the Sectors, and the title screen's follow-up, "Are You Ready?", are made for this table.
+            "{MAIN_THEME.title}", the NomNom official theme song, by <b>{MAIN_THEME.artist}</b> (Hunter George), on the title screen. The songs of the Sectors, and the title screen's follow-up, "Are You Ready?", are made for this table.
           </p>
         </section>
         <section className="nn-panel p-4">

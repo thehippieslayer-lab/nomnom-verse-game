@@ -11,8 +11,8 @@
  */
 import type { RegionId } from "@/data/regions";
 import { attackStyle, pitchOf, type AttackKind, type BossSound, type DeathKind } from "./attackFx";
-import { REGION_SONG, SONGS, TITLE_SONG, arrangement, type DrumKey, type Song, type Wave } from "./songs";
-import { FOLEY, voiceOf, type Kit } from "./voices";
+import { REGION_SONG, SONGS, TITLE_SONG, arrangement, barPlan, chordTones, degreeToMidi, parseLine, type Body, type CallVoice, type DrumKey, type GearVoice, type Section, type Song, type WallSound, type Wave } from "./songs";
+import { FOLEY, voiceOf, type FoleyKey, type Kit } from "./voices";
 
 type Settings = { music: number; sfx: number };
 const KEY = "nn-audio";
@@ -39,7 +39,7 @@ export function setAudio(next: Partial<Settings>) {
   } catch {
     /* this visit only */
   }
-  if (musicGain && ctx) musicGain.gain.setTargetAtTime(settings.music * 0.6, ctx.currentTime, 0.1);
+  if (musicGain && ctx) musicGain.gain.setTargetAtTime(settings.music * MUSIC_UNDER, ctx.currentTime, 0.1);
   if (sfxGain && ctx) sfxGain.gain.setTargetAtTime(settings.sfx, ctx.currentTime, 0.05);
   if (themeGain && ctx) themeGain.gain.setTargetAtTime(settings.music * THEME_LEVEL, ctx.currentTime, 0.1);
   for (const fn of listeners) fn(settings);
@@ -58,8 +58,57 @@ let musicFade: GainNode | null = null;
 let pumpBus: GainNode | null = null;
 let beatBus: GainNode | null = null;
 let songTrim: GainNode | null = null;
+let musicOut: AudioNode | null = null;
+/**
+ * The resonant bodies (owner, 2026-12-12, after the shapes-from-sound study; songs.ts `Body`): each rings the song's
+ * key at these partials (ratios of the key's root, `oct` octaves up), as sharply as `q` (higher rings longer and purer),
+ * as loud as `level`. Wood a warm box on the harmonics; glass high and pure; bell the hum, prime, minor-third tierce,
+ * fifth and octave of a bell; stone low and dull; metal a struck bar's inharmonic partials; water soft and wide; air
+ * open fifths, faint. One table, worked out once.
+ */
+const BODIES: Record<Body, { partials: number[]; oct: number; q: number; level: number }> = {
+  wood: { partials: [1, 2, 3, 4], oct: 1, q: 22, level: 1.6 },
+  glass: { partials: [4, 6, 8, 12], oct: 1, q: 90, level: 2.4 },
+  bell: { partials: [1, 2, 2.4, 3, 4], oct: 2, q: 120, level: 2.6 },
+  stone: { partials: [1, 1.5, 2], oct: 0, q: 14, level: 1.3 },
+  metal: { partials: [1, 2.76, 5.4], oct: 2, q: 70, level: 2 },
+  water: { partials: [1, 2, 3], oct: 1, q: 9, level: 1.1 },
+  air: { partials: [1, 1.5, 3], oct: 1, q: 7, level: 0.8 },
+};
+const BODY_VOICES = 5;
+let bodyFilters: [BiquadFilterNode, GainNode][] = [];
+let bodyTuned = "";
+/** Tunes the body bank to a song's body and key (with its key change, songs.ts PartTurn `lift`). */
+function tuneBody(song: Song, lift: number, at: number) {
+  const key = `${song.name}|${lift}`;
+  if (key === bodyTuned || !bodyFilters.length) return;
+  bodyTuned = key;
+  const B = song.body ? BODIES[song.body] : null;
+  const root = midi(song.root + lift) * Math.pow(2, B?.oct ?? 0);
+  bodyFilters.forEach(([f, g], i) => {
+    const r = B?.partials[i];
+    g.gain.setTargetAtTime(B && r ? B.level : 0, at, 0.05);
+    if (B && r) {
+      f.frequency.setValueAtTime(Math.min(16000, root * r), at);
+      f.Q.setValueAtTime(B.q, at);
+    }
+  });
+}
 /** How deep the current song ducks under its kick (0: not at all). */
 let pumpDepth = 0;
+/** The playing song's hand (songs.ts `Song.hand`) and its seeded variation, set back at the song's first step. */
+let handNow: Song["hand"] | undefined;
+let handSeed = 1;
+const handRand = () => ((handSeed = (handSeed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+/** The song's top shelf (songs.ts `Song.air`). */
+let airShelf: BiquadFilterNode | null = null;
+/**
+ * Each part's level (owner, 2026-12-14: "when I say even out the loudness I don't mean make it all the same level, I
+ * mean bring the loudest parts down to better match the rest of the song, a lot of the time there will be one part
+ * that is a lot louder than the others, it stands out too much"): a part that stands out is cut by the song's measured
+ * trim (songs.ts `levels`, cuts only); the quiet parts keep their quiet. Set at each bar.
+ */
+let partLevel: GainNode | null = null;
 /** The last node before the speakers: a recording taps the whole mix here. */
 let finalOut: AudioNode | null = null;
 /** The playing song's drum tuning (songs.ts `kitTune`). */
@@ -89,6 +138,8 @@ let guitarBus: GainNode | null = null;
  * ours 0.02 to 0.24: everything sat in the middle). The melody, kick, snare and bass stay in the middle.
  */
 let keysBus: GainNode | null = null;
+/** The solo guitar's own amp (guitarNote): harder drive, the honk scooped out, a lead's bite, a speaker's soft top. */
+let soloBus: GainNode | null = null;
 let drumPan: Partial<Record<DrumKey, StereoPannerNode>> = {};
 /** Where each drum sits: hats and cowbell right, shaker and block left, the toms spread low to high. */
 const DRUM_PLACE: Partial<Record<DrumKey, number>> = { hat: 0.3, shaker: -0.35, block: -0.25, cowbell: 0.25, metal: 0.35, high: -0.3, mid: 0.1, low: 0.3, clap: -0.08 };
@@ -110,6 +161,12 @@ let sfxBus: GainNode | null = null;
  * scales it to its place in the mix (everyday actions level with each other, big moments above them, measured), and
  * `sfxPitch` shifts it a few percent each time, so a sound heard again and again (a hit, the dice) never repeats exactly.
  */
+/**
+ * The music under the game (owner, 2026-12-13, with Risk of Rain 2's soundtrack to learn from: "A lot of our songs are
+ * good, but they are too in your face and loud, they need to be background music while the game is happening, not the
+ * main focus"): the music setting's level times this. Was 0.6.
+ */
+const MUSIC_UNDER = 0.45;
 let sfxLevel = 1;
 let sfxPitch = 1;
 const LEVEL: Partial<Record<string, number>> = { roll: 3.2, attack: 1.8, click: 1.8, call: 0.72, boss: 0.85, slayer: 0.85, ko: 0.95 };
@@ -187,16 +244,18 @@ function buildMix() {
   tone.frequency.value = 12000;
   master.connect(tone).connect(ctx.destination);
   finalOut = tone;
-  // The music glued by a compressor, as a tracker's mixdown.
+  // The music glued by a compressor, gently (2026-12-13, background music; owner: "too in your face and loud"): it was
+  // -20 dB at 4:1 grabbing in 4 ms, which packed every song into a dense, always-loud block and pulled back any level
+  // taken off it; the Risk of Rain references breathe, their hits standing 4-7 dB over the bed, ours 3-4.
   const glue = ctx.createDynamicsCompressor();
-  glue.threshold.value = -20;
-  glue.knee.value = 8;
-  glue.ratio.value = 4;
-  glue.attack.value = 0.004;
-  glue.release.value = 0.2;
+  glue.threshold.value = -14;
+  glue.knee.value = 10;
+  glue.ratio.value = 2;
+  glue.attack.value = 0.025;
+  glue.release.value = 0.3;
   glue.connect(master);
   musicGain = ctx.createGain();
-  musicGain.gain.value = settings.music * 0.6;
+  musicGain.gain.value = settings.music * MUSIC_UNDER;
   // The fade that lets the music stop at once, though a second of it is already queued.
   musicFade = ctx.createGain();
   // The soundtrack's one tone: a little more weight under 90 Hz, the top above 9 kHz eased off (every reference sits
@@ -204,7 +263,8 @@ function buildMix() {
   const lows = ctx.createBiquadFilter();
   lows.type = "lowshelf";
   lows.frequency.value = 90;
-  lows.gain.value = 2.5;
+  // Eased from 2.5 dB (2026-12-12): the references' weight is in their bass line, ours was piling onto the drums.
+  lows.gain.value = 1.5;
   const tops = ctx.createBiquadFilter();
   tops.type = "highshelf";
   tops.frequency.value = 9000;
@@ -218,31 +278,102 @@ function buildMix() {
   glue.disconnect();
   glue.connect(limit).connect(master);
   musicGain.connect(musicFade).connect(lows).connect(tops).connect(glue);
+  // The finished music, for the song scope's live trace (musicTap).
+  musicOut = tops;
   // Each song's loudness trim; then the drums (straight) and everything else (pumping under the kick).
   songTrim = ctx.createGain();
-  songTrim.connect(musicGain);
+  // The song's top (songs.ts `Song.air`), set as each song starts.
+  airShelf = ctx.createBiquadFilter();
+  airShelf.type = "highshelf";
+  airShelf.frequency.value = 3000;
+  airShelf.gain.value = 0;
+  partLevel = ctx.createGain();
+  // The leveler: a slow compressor (it acts over most of a second), so a chorus running hot comes down toward the rest
+  // of the song without the beat's punch being touched (the meter read choruses 8-15 LU over their verses).
+  const leveler = ctx.createDynamicsCompressor();
+  leveler.threshold.value = -28;
+  leveler.knee.value = 12;
+  leveler.ratio.value = 1.8;
+  leveler.attack.value = 0.8;
+  leveler.release.value = 1;
+  const levelUp = ctx.createGain();
+  levelUp.gain.value = 0.85;
+  songTrim.connect(partLevel).connect(leveler).connect(levelUp).connect(airShelf).connect(musicGain);
+  // The drums 3 dB down (2026-12-12, the breakdown of the owner's references: our drums took 46-67% of the loudness,
+  // the band references 16-44%; owner: "give the rest of the songs two passes updated with the music I gave you").
+  // And 1.6 dB more (2026-12-13, background music: the owner's Risk of Rain references place 1-2 hits a second in
+  // front of the listener, ours about 3).
   beatBus = ctx.createGain();
+  beatBus.gain.value = 0.6;
   beatBus.connect(songTrim);
   pumpBus = ctx.createGain();
   pumpBus.connect(songTrim);
-  // One room for every song: a short plate under the melodic parts, its lows cut so it never muddies the bass.
+  // One room for every song, the band and the drums in it too (owner, 2026-12-13: "make the changes"): every part in
+  // the same space blends into one shape instead of each drawing its own; its lows cut so it never muddies the bass.
+  // Was a 1.5 s plate under the melodic parts alone.
   const plate = ctx.createConvolver();
-  plate.buffer = roomImpulse(ctx, 1.5);
+  plate.buffer = roomImpulse(ctx, 2.4);
   const plateIn = ctx.createGain();
-  plateIn.gain.value = 0.16;
+  // More of the room (2026-12-13, background music): everything a step further back.
+  plateIn.gain.value = 0.3;
   const plateHp = ctx.createBiquadFilter();
   plateHp.type = "highpass";
   plateHp.frequency.value = 220;
   pumpBus.connect(plateIn).connect(plateHp).connect(plate).connect(songTrim);
+  const drumRoom = ctx.createGain();
+  drumRoom.gain.value = 0.07;
+  beatBus.connect(drumRoom).connect(plateHp);
+  // The chorus: the melodic parts doubled a few milliseconds late, the delay drifting slowly and differently left and
+  // right, so every note sounds as two or three slightly detuned copies spread wide (the references' saws and guitars
+  // are doubled and detuned; ours were single, centred and drew thin, hard lines). One pair of delays for the whole
+  // music, not a copy per note.
+  // Its lows cut (2026-12-13): a doubled, detuned bass beats against itself and turns to mud (the scope read Are You
+  // Ready?'s verses at roughness 89 with the bass in the chorus); the bass stays single and centred.
+  const chorusHp = ctx.createBiquadFilter();
+  chorusHp.type = "highpass";
+  chorusHp.frequency.value = 280;
+  pumpBus.connect(chorusHp);
+  for (const [side, rate, base] of [[-1, 0.31, 0.011], [1, 0.43, 0.014]] as const) {
+    const d = ctx.createDelay(0.05);
+    d.delayTime.value = base;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = rate;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.0025;
+    lfo.connect(depth).connect(d.delayTime);
+    lfo.start();
+    const g = ctx.createGain();
+    g.gain.value = 0.38;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = side * 0.85;
+    chorusHp.connect(d).connect(g).connect(pan).connect(songTrim);
+  }
+  // The place's resonant body (songs.ts `Body`): the melodic parts ring a bank of tuned filters, retuned per song.
+  bodyFilters = [];
+  bodyTuned = "";
+  for (let i = 0; i < BODY_VOICES; i++) {
+    const f = ctx.createBiquadFilter();
+    f.type = "bandpass";
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    pumpBus.connect(f).connect(g).connect(songTrim);
+    bodyFilters.push([f, g]);
+  }
   // The lead bus: the melody and the arpeggios, straight into the mix and through a stereo ping-pong echo.
   leadBus = ctx.createGain();
+  // The tune 2.3 dB up and brighter (2026-12-12, the breakdown: the references' tune instruments take 38-54% of the
+  // loudness, half of it at 1-4 kHz; ours 7-32%).
+  // Back to level (2026-12-13; owner: "they are too in your face and loud, they need to be background music while the
+  // game is happening, not the main focus"; the Risk of Rain references keep the tune inside the music, not on top).
+  leadBus.gain.value = 1.0;
   // The melody's presence: a lift around 2.8 kHz so it reads over the band (the references hold 8 to 10% of their
   // energy between 1 and 4 kHz, ours 2%).
   const presence = ctx.createBiquadFilter();
   presence.type = "peaking";
   presence.frequency.value = 2800;
   presence.Q.value = 0.9;
-  presence.gain.value = 3;
+  // Eased from 4.5 to 1.5 dB with the lead (2026-12-13, background music).
+  presence.gain.value = 1.5;
   leadBus.connect(presence).connect(pumpBus);
   const send = ctx.createGain();
   send.gain.value = 0.42;
@@ -270,6 +401,7 @@ function buildMix() {
   setEcho(0.3);
   // The chords and arpeggios: a little left, and a copy 13 ms later a little right (a double), and into the echo.
   keysBus = ctx.createGain();
+  keysBus.gain.value = 1.12;
   const keysL = ctx.createStereoPanner();
   keysL.pan.value = -0.45;
   const keysLate = ctx.createDelay(0.05);
@@ -319,6 +451,46 @@ function buildMix() {
   gR.pan.value = 0.7;
   gOut.connect(gL).connect(pumpBus);
   gOut.connect(gLate).connect(gR).connect(pumpBus);
+  // The solo guitar (owner, 2026-12-12: the solo "sounds more like a brass horn"): its own amp. The rhythm guitar's
+  // chain (a peak at 1.4 kHz, closed at 3.6 kHz) made a held saw honk like brass; a lead tone scoops the mids, bites
+  // near 2.7 kHz and rolls off like a speaker near 6 kHz, after a harder drive. Into the echo too.
+  soloBus = ctx.createGain();
+  const sHp = ctx.createBiquadFilter();
+  sHp.type = "highpass";
+  sHp.frequency.value = 240;
+  const sDrive = ctx.createWaveShaper();
+  sDrive.curve = driveCurve(9);
+  sDrive.oversample = "4x";
+  const sScoop = ctx.createBiquadFilter();
+  sScoop.type = "peaking";
+  sScoop.frequency.value = 900;
+  sScoop.Q.value = 0.8;
+  sScoop.gain.value = -4;
+  const sBite = ctx.createBiquadFilter();
+  sBite.type = "peaking";
+  // The bite eased out (owner, 2026-12-14: the solos "piecing loud"; the chorus on this guitar read 19-22% of its
+  // sound at 1-4 kHz, the rest of the song 1-6%): a warmer amp, its speaker rolling off near 3.6 kHz.
+  sBite.frequency.value = 2000;
+  sBite.Q.value = 1;
+  sBite.gain.value = 0;
+  const sCab = ctx.createBiquadFilter();
+  sCab.type = "lowpass";
+  sCab.frequency.value = 3600;
+  sCab.Q.value = 0.7;
+  const sOut = ctx.createGain();
+  // 4 dB down (owner, 2026-12-14: "the solos are also too loud compared to the rest of the song"); was 0.28.
+  sOut.gain.value = 0.15;
+  const sPan = ctx.createStereoPanner();
+  sPan.pan.value = 0.12;
+  // Dry, as a rock solo is (owner, 2026-12-14: the solos "more of an ethereal synth vibe than getting ready to go on a
+  // hunt"): straight into the song, past the long echo, the chorus doubling and the big room it used to ring in; only a
+  // short slap back off the garage wall.
+  soloBus.connect(sHp).connect(sDrive).connect(sScoop).connect(sBite).connect(sCab).connect(sOut).connect(sPan).connect(songTrim);
+  const slap = ctx.createDelay(0.2);
+  slap.delayTime.value = 0.095;
+  const slapLevel = ctx.createGain();
+  slapLevel.gain.value = 0.22;
+  sOut.connect(slap).connect(slapLevel).connect(sPan);
   sfxGain = ctx.createGain();
   sfxGain.gain.value = settings.sfx;
   // The effects' own mix (owner, 2026-12-06: "they sound like farts"; asked for "modern retro, punchy"): rumble below
@@ -410,6 +582,246 @@ function hiss(out: AudioNode, at: number, dur: number, vol: number, freq = 2000,
   n.stop(at + dur + 0.02);
 }
 
+/**
+ * A note of the solo guitar (soloBus): two saws a few cents apart, a pick's click, a fast decay from the attack to the
+ * sustain as a plucked string does, a bend up from `bendFrom` on a held note, and a vibrato that starts once the note
+ * has settled. No glide between notes: a fast run is hammered on, each note at its own pitch at once.
+ */
+function guitarNote(at: number, freq: number, dur: number, vol: number, bendFrom: number | undefined, vib: number) {
+  if (!ctx || !soloBus) return;
+  const bendEnd = at + 0.09;
+  for (const det of [-7, 6]) {
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.detune.value = det;
+    if (bendFrom) {
+      o.frequency.setValueAtTime(bendFrom, at);
+      o.frequency.exponentialRampToValueAtTime(freq, bendEnd);
+    } else o.frequency.setValueAtTime(freq, at);
+    if (dur > 0.3 && vib > 0) {
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 5.6;
+      const depth = ctx.createGain();
+      const from = at + (bendFrom ? 0.16 : 0.12);
+      depth.gain.setValueAtTime(0, at);
+      depth.gain.setValueAtTime(0, from);
+      depth.gain.linearRampToValueAtTime(freq * (Math.pow(2, vib / 12) - 1), Math.min(at + dur, from + 0.25));
+      lfo.connect(depth).connect(o.frequency);
+      started(lfo).start(at);
+      lfo.stop(at + dur + 0.06);
+    }
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.003);
+    g.gain.exponentialRampToValueAtTime(vol * 0.55, at + Math.min(0.12, dur * 0.6));
+    g.gain.setValueAtTime(vol * 0.55, Math.max(at + 0.12, at + dur - 0.03));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.04);
+    o.connect(g).connect(soloBus);
+    started(o).start(at);
+    o.stop(at + dur + 0.06);
+  }
+  // The pick.
+  hiss(soloBus, at, 0.012, vol * 0.7, 3200, "highpass");
+}
+
+/**
+ * A horn section's shout (songs.ts CallVoice `brass`): three saws a few cents apart and one an octave under, scooped up
+ * into the note, a filter that blares open on the attack and settles, a vibrato once a held note has settled.
+ */
+function brassNote(out: AudioNode, at: number, freq: number, dur: number, vol: number) {
+  if (!ctx) return;
+  const f = ctx.createBiquadFilter();
+  f.type = "lowpass";
+  f.Q.value = 1.4;
+  f.frequency.setValueAtTime(500, at);
+  f.frequency.exponentialRampToValueAtTime(4200, at + 0.05);
+  f.frequency.exponentialRampToValueAtTime(2200, at + Math.min(dur, 0.3));
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.025);
+  g.gain.setValueAtTime(vol * 0.8, Math.max(at + 0.03, at + dur - 0.05));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.09);
+  f.connect(g).connect(out);
+  for (const [det, mul, lvl] of [[-9, 1, 1], [8, 1, 1], [0, 0.5, 0.6]] as const) {
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.detune.value = det;
+    o.frequency.setValueAtTime(freq * mul * Math.pow(2, -1 / 12), at);
+    o.frequency.exponentialRampToValueAtTime(freq * mul, at + 0.045);
+    if (dur > 0.35) {
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = 5.2;
+      depth.gain.setValueAtTime(0, at);
+      depth.gain.linearRampToValueAtTime(freq * mul * 0.009, at + Math.min(dur, 0.45));
+      lfo.connect(depth).connect(o.frequency);
+      started(lfo).start(at);
+      lfo.stop(at + dur + 0.1);
+    }
+    const lv = ctx.createGain();
+    lv.gain.value = lvl / 2.6;
+    o.connect(lv).connect(f);
+    started(o).start(at);
+    o.stop(at + dur + 0.1);
+  }
+}
+
+/**
+ * A squeezebox (songs.ts CallVoice `squeeze`): two reedy pulse voices beating a few cents apart and a fifth above, with
+ * the bellows' tremolo, its reeds speaking quickly and breathing out at the end.
+ */
+function squeezeNote(out: AudioNode, at: number, freq: number, dur: number, vol: number) {
+  if (!ctx) return;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.04);
+  g.gain.setValueAtTime(vol * 0.9, Math.max(at + 0.05, at + dur - 0.06));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.12);
+  // The bellows: a slow tremolo.
+  const trem = ctx.createOscillator(), tdepth = ctx.createGain(), tgain = ctx.createGain();
+  trem.frequency.value = 6.2;
+  tdepth.gain.value = 0.22;
+  tgain.gain.value = 0.78;
+  trem.connect(tdepth).connect(tgain.gain);
+  started(trem).start(at);
+  trem.stop(at + dur + 0.14);
+  const tone2 = ctx.createBiquadFilter();
+  tone2.type = "peaking";
+  tone2.frequency.value = 1800;
+  tone2.gain.value = 4;
+  tgain.connect(tone2).connect(g).connect(out);
+  const reed = pulse(0.3);
+  for (const [det, mul, lvl] of [[-6, 1, 1], [7, 1, 1], [0, 1.5, 0.45]] as const) {
+    const o = ctx.createOscillator();
+    if (reed) o.setPeriodicWave(reed);
+    else o.type = "square";
+    o.detune.value = det;
+    o.frequency.setValueAtTime(freq * mul, at);
+    const lv = ctx.createGain();
+    lv.gain.value = lvl / 3;
+    o.connect(lv).connect(tgain);
+    started(o).start(at);
+    o.stop(at + dur + 0.14);
+  }
+}
+
+/**
+ * A saxophone (songs.ts CallVoice `sax`): a reedy saw and its growl a few cents off, through the horn's body (a lift
+ * near 1.2 kHz, the top rolled off), breath on the attack, a scoop up into the note, a slow vibrato once it settles.
+ */
+function saxNote(out: AudioNode, at: number, freq: number, dur: number, vol: number) {
+  if (!ctx) return;
+  const body = ctx.createBiquadFilter();
+  body.type = "peaking";
+  body.frequency.value = 1200;
+  body.Q.value = 1.1;
+  body.gain.value = 7;
+  const top = ctx.createBiquadFilter();
+  top.type = "lowpass";
+  top.frequency.value = 3200;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.05);
+  g.gain.setValueAtTime(vol * 0.85, Math.max(at + 0.06, at + dur - 0.05));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.1);
+  body.connect(top).connect(g).connect(out);
+  for (const [det, lvl] of [[0, 1], [11, 0.35]] as const) {
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.detune.value = det;
+    o.frequency.setValueAtTime(freq * Math.pow(2, -1.5 / 12), at);
+    o.frequency.exponentialRampToValueAtTime(freq, at + 0.07);
+    if (dur > 0.3) {
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = 5.3;
+      depth.gain.setValueAtTime(0, at);
+      depth.gain.setValueAtTime(0, at + 0.15);
+      depth.gain.linearRampToValueAtTime(freq * 0.012, at + Math.min(dur, 0.5));
+      lfo.connect(depth).connect(o.frequency);
+      started(lfo).start(at);
+      lfo.stop(at + dur + 0.12);
+    }
+    const lv = ctx.createGain();
+    lv.gain.value = lvl / 2.2;
+    o.connect(lv).connect(body);
+    started(o).start(at);
+    o.stop(at + dur + 0.12);
+  }
+  hiss(out, at, 0.06, vol * 0.35, 2600, "bandpass");
+}
+
+/** A wooden flute (songs.ts CallVoice `flute`): a pure tone with a soft octave over it, breath through it, a gentle
+ * vibrato and a soft attack, as a traveller's flute heard across a fire. */
+function fluteNote(out: AudioNode, at: number, freq: number, dur: number, vol: number) {
+  if (!ctx) return;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.07);
+  g.gain.setValueAtTime(vol * 0.9, Math.max(at + 0.08, at + dur - 0.06));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.15);
+  g.connect(out);
+  for (const [mul, type, lvl] of [[1, "sine", 1], [2, "triangle", 0.18]] as const) {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq * mul, at);
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.frequency.value = 4.8;
+    depth.gain.setValueAtTime(0, at);
+    depth.gain.linearRampToValueAtTime(freq * mul * 0.006, at + Math.min(dur, 0.4));
+    lfo.connect(depth).connect(o.frequency);
+    started(lfo).start(at);
+    lfo.stop(at + dur + 0.16);
+    const lv = ctx.createGain();
+    lv.gain.value = lvl / 1.4;
+    o.connect(lv).connect(g);
+    started(o).start(at);
+    o.stop(at + dur + 0.16);
+  }
+  // The breath, tuned near the note.
+  hiss(out, at, Math.min(dur, 0.4), vol * 0.18, Math.min(9000, freq * 2), "bandpass");
+}
+
+/** A theremin (songs.ts CallVoice `theremin`): a pure tone gliding up into each note from below, a wide, wobbling
+ * vibrato, a slow swell, into the echo: an eerie, voice-like wail with no voice in it. */
+function thereminNote(out: AudioNode, at: number, freq: number, dur: number, vol: number) {
+  if (!ctx) return;
+  const o = ctx.createOscillator();
+  o.type = "sine";
+  o.frequency.setValueAtTime(freq * Math.pow(2, -3 / 12), at);
+  o.frequency.exponentialRampToValueAtTime(freq, at + Math.min(0.14, dur * 0.5));
+  const lfo = ctx.createOscillator(), depth = ctx.createGain();
+  lfo.frequency.value = 6.4;
+  depth.gain.setValueAtTime(freq * 0.004, at);
+  depth.gain.linearRampToValueAtTime(freq * 0.022, at + Math.min(dur, 0.6));
+  lfo.connect(depth).connect(o.frequency);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.09, dur * 0.4));
+  g.gain.setValueAtTime(vol * 0.85, Math.max(at + 0.1, at + dur - 0.05));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur + 0.18);
+  o.connect(g).connect(out);
+  // A soft second voice an octave up gives it the theremin's glassy edge.
+  const o2 = ctx.createOscillator(), g2 = ctx.createGain();
+  o2.type = "triangle";
+  o2.frequency.setValueAtTime(freq * 2 * Math.pow(2, -3 / 12), at);
+  o2.frequency.exponentialRampToValueAtTime(freq * 2, at + Math.min(0.14, dur * 0.5));
+  g2.gain.value = 0.12;
+  depth.connect(o2.frequency);
+  o2.connect(g2).connect(g);
+  for (const x of [o, o2, lfo]) {
+    started(x).start(at);
+    x.stop(at + dur + 0.2);
+  }
+}
+
+/** The instruments that sing voice lines (songs.ts `CallVoice`), one table. */
+const CALL_VOICES: Record<CallVoice, (out: AudioNode, at: number, freq: number, dur: number, vol: number) => void> = {
+  brass: brassNote,
+  squeeze: squeezeNote,
+  sax: saxNote,
+  flute: fluteNote,
+  theremin: thereminNote,
+};
+
 /** The melodic parts dip under a kick and swell back (the sidechain pump every reference has). */
 function pumpAt(at: number) {
   if (!pumpBus || pumpDepth <= 0) return;
@@ -424,15 +836,23 @@ function pumpAt(at: number) {
 type Drum = DrumKey;
 /** One hit of the tribal kit: `hard` for an accent. */
 function drum(out: AudioNode, kind: Drum, at: number, hard = true) {
-  const v = hard ? 1 : 0.55;
+  let v = hard ? 1 : 0.55;
+  // The players' hand (songs.ts `Song.hand`): each drum's lean, each hit's strength a little different.
+  if (out === beatBus && handNow) {
+    at = Math.max(0, at + (handNow[kind] ?? 0) / 1000);
+    if (handNow.vary) v *= 1 + handNow.vary * handRand();
+  }
   // A song's drums are tuned to it (songs.ts `kitTune`), so no two songs' kits sound exactly alike.
   const p = out === beatBus ? drumTune : 1;
   if (out === beatBus && (kind === "kick" || kind === "k808")) pumpAt(at);
+  const music = out === beatBus;
   if (out === beatBus) out = drumPan[kind] ?? out;
   switch (kind) {
     case "kick":
       voice(out, at, 190 * p, 0.18, "sine", 0.75 * v, 40 * p);
-      voice(out, at, 1400 * p, 0.012, "square", 0.1 * v, 300 * p);
+      // The beater's click: in the music a rounded wave, so it does not draw a corner (owner, 2026-12-13: "jagged
+      // shapes"; the effects keep their square).
+      voice(out, at, 1400 * p, 0.012, music ? "triangle" : "square", (music ? 0.14 : 0.1) * v, 300 * p);
       break;
     case "low":
       voice(out, at, 115 * p, 0.3, "sine", 0.42 * v, 62 * p);
@@ -813,7 +1233,43 @@ function pulse(duty: number): PeriodicWave | null {
  * A note of a song's voice: its wave, an envelope, a vibrato, a slide up from the note before; with `uni`, two voices
  * detuned that many cents apart and spread left and right (a tracker's fat lead).
  */
-function tone(out: AudioNode, at: number, freq: number, dur: number, wave: Wave, vol: number, o: { vib?: number; from?: number; pluck?: boolean; uni?: number } = {}) {
+/**
+ * The music's waves, rounded (owner, 2026-12-13: "they're mostly jagged shapes that don't hold cohesion. Think about
+ * how the sounds you choose structure these shapes"; "yes, make the changes"). A raw square or saw jumps in one sample,
+ * and every jump draws a corner in the sound's shape: in controlled renders the square bass made two thirds of a song's
+ * corners and the raw saw lead the rest (CYMATICS.md §7). The references use the same waves filtered. Here each wave is
+ * built with its overtones rolled off past the `K`th, counted from the note's own pitch, so the filter follows the
+ * pitch at no cost per note: a saw is still a saw, a square still hollow, but they draw curves.
+ */
+const ROUND_K = 9;
+const rounded = new Map<string, PeriodicWave>();
+function musicWave(wave: Wave): PeriodicWave | null {
+  if (!ctx || wave === "sine" || wave === "tri") return null;
+  const hit = rounded.get(wave);
+  if (hit) return hit;
+  const n = 64;
+  const real = new Float32Array(n), imag = new Float32Array(n);
+  for (let k = 1; k < n; k++) {
+    const roll = 1 / (1 + (k / ROUND_K) ** 2);
+    if (wave === "saw") imag[k] = ((2 / (k * Math.PI)) * (k % 2 ? 1 : -1)) * roll;
+    else if (wave === "sq") imag[k] = k % 2 ? (4 / (k * Math.PI)) * roll : 0;
+    else real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * (wave === "p25" ? 0.25 : 0.125)) * roll;
+  }
+  const w = ctx.createPeriodicWave(real, imag);
+  rounded.set(wave, w);
+  return w;
+}
+/** Set an oscillator's wave: rounded for the music, as made for the effects. */
+function setWave(osc: OscillatorNode, wave: Wave, music: boolean) {
+  const r = music ? musicWave(wave) : null;
+  if (r) return osc.setPeriodicWave(r);
+  if (wave === "p25" || wave === "p12") {
+    const w = pulse(wave === "p25" ? 0.25 : 0.125);
+    if (w) osc.setPeriodicWave(w);
+  } else osc.type = wave === "sq" ? "square" : wave === "tri" ? "triangle" : wave === "saw" ? "sawtooth" : "sine";
+}
+
+function tone(out: AudioNode, at: number, freq: number, dur: number, wave: Wave, vol: number, o: { vib?: number; from?: number; pluck?: boolean; uni?: number; rise?: number } = {}) {
   if (!ctx) return;
   if (out === sfxBus) {
     vol *= sfxLevel;
@@ -830,10 +1286,7 @@ function tone(out: AudioNode, at: number, freq: number, dur: number, wave: Wave,
   const voices = o.uni ? [-1, 1] : [0];
   for (const side of voices) {
     const osc = ctx.createOscillator();
-    if (wave === "p25" || wave === "p12") {
-      const w = pulse(wave === "p25" ? 0.25 : 0.125);
-      if (w) osc.setPeriodicWave(w);
-    } else osc.type = wave === "sq" ? "square" : wave === "tri" ? "triangle" : wave === "saw" ? "sawtooth" : "sine";
+    setWave(osc, wave, out !== sfxBus);
     if (side) osc.detune.value = side * (o.uni ?? 0);
     if (o.from) {
       osc.frequency.setValueAtTime(o.from, at);
@@ -852,7 +1305,8 @@ function tone(out: AudioNode, at: number, freq: number, dur: number, wave: Wave,
     const g = ctx.createGain();
     const v = side ? vol * 0.7 : vol;
     g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(v, at + 0.006);
+    // A note eased in over `rise` seconds (a bowed, blown or sung voice), else struck at once.
+    g.gain.exponentialRampToValueAtTime(v, at + Math.max(0.006, Math.min(o.rise ?? 0, dur * 0.5)));
     if (o.pluck) g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
     else {
       g.gain.setValueAtTime(v * 0.8, at + dur * 0.6);
@@ -873,61 +1327,282 @@ function tone(out: AudioNode, at: number, freq: number, dur: number, wave: Wave,
 /** A chord as a tracker plays it: one voice racing through its notes fifty times a second. */
 function chipChord(out: AudioNode, at: number, dur: number, freqs: number[], wave: Wave, vol: number) {
   if (!ctx) return;
-  const osc = ctx.createOscillator();
-  if (wave === "p25" || wave === "p12") {
-    const w = pulse(wave === "p25" ? 0.25 : 0.125);
-    if (w) osc.setPeriodicWave(w);
-  } else osc.type = wave === "sq" ? "square" : wave === "tri" ? "triangle" : wave === "saw" ? "sawtooth" : "sine";
-  const tick = 1 / 50;
-  for (let t = 0, k = 0; t < dur; t += tick, k++) osc.frequency.setValueAtTime(freqs[k % freqs.length]!, at + t);
+  // In the music the chord is held, every note at once (a tracker's arpeggio flicks the pitch fifty times a second,
+  // and the sound's shape jumped with it: owner, 2026-12-13, "jagged shapes that don't hold cohesion"); in the effects
+  // it is still the chip arpeggio.
+  const music = out !== sfxBus;
+  const g = ctx.createGain();
+  const v = music ? vol / Math.sqrt(freqs.length) : vol;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(v, at + (music ? 0.08 : 0.01));
+  g.gain.setValueAtTime(v * 0.75, at + dur * 0.5);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  g.connect(out);
+  const oscs = music ? freqs.map((f) => [f]) : [freqs];
+  for (const fs of oscs) {
+    const osc = ctx.createOscillator();
+    setWave(osc, wave, music);
+    const tick = 1 / 50;
+    if (fs.length === 1) osc.frequency.setValueAtTime(fs[0]!, at);
+    else for (let t = 0, k = 0; t < dur; t += tick, k++) osc.frequency.setValueAtTime(fs[k % fs.length]!, at + t);
+    osc.connect(g);
+    started(osc).start(at);
+    osc.stop(at + dur + 0.05);
+  }
+}
+
+/** The key change of the bar now playing (songs.ts PartTurn `lift`): every pitched part moves with it. */
+let keyLift = 0;
+function degreeMidi(song: Song, deg: number, acc: number, octave: number): number {
+  return degreeToMidi(song, deg, acc, octave, keyLift);
+}
+
+/** A chord's held voices by the song's `voicing` (ratios as mood): open root, fifth, octave, twelfth; tense, the
+ * triad with a half step rubbing above the root; else the triad and octave. As frequencies. */
+function voiced(song: Song, tones: number[], oct: number): number[] {
+  const f = (deg: number, o: number, acc = 0) => midi(degreeMidi(song, deg, acc, o));
+  if (song.voicing === "open") return [f(tones[0]!, oct), f(tones[2]!, oct), f(tones[3]!, oct), f(tones[2]!, oct + 1)];
+  if (song.voicing === "tense") return [f(tones[0]!, oct), f(tones[1]!, oct), f(tones[2]!, oct), f(tones[0]!, oct + 1, 1)];
+  return [0, 1, 2, 3].map((k) => f(tones[k]!, oct));
+}
+
+/**
+ * The wall's sounds (songs.ts `Song.wall`): the waves, how far each copy is detuned (cents) and spread (pan), how the
+ * filter opens with the part, how fast it swells in, and whether it plays the third (a power chord leaves it out).
+ * `drone`: it holds the key's root and fifth whatever the chord, as a hurdy-gurdy's drones, a ritual chant or an engine
+ * do (the references sit on one harmony far longer than ours: the scope reads a change of harmony in 6% of their bars
+ * at the median, in 39% of ours); else it plays each bar's chord. `lope`: the level throbbing at that many beats a bar (a diesel's firing), `buzz`: a fast flutter (a reed, a drone's
+ * rasp), in Hz.
+ */
+const WALLS: Record<WallSound, { waves: OscillatorType[]; detune: number; spread: number; shut: number; open: number; swell: number; third: boolean; q: number; drone: boolean; lope?: number; buzz?: number }> = {
+  saws: { waves: ["sawtooth", "sawtooth"], detune: 14, spread: 0.7, shut: 700, open: 2600, swell: 0.12, third: true, q: 0.9, drone: false },
+  organ: { waves: ["square", "sawtooth"], detune: 6, spread: 0.5, shut: 900, open: 2200, swell: 0.06, third: false, q: 1.4, drone: true, buzz: 6.5 },
+  horde: { waves: ["sawtooth", "triangle"], detune: 18, spread: 0.85, shut: 600, open: 1800, swell: 0.4, third: false, q: 2.2, drone: true },
+  engine: { waves: ["sawtooth", "square"], detune: 25, spread: 0.35, shut: 260, open: 520, swell: 0.03, third: false, q: 3, drone: true, lope: 8 },
+};
+
+/** How full the wall stands in each part (0-1) and how far its filter opens (0 shut, 1 open). */
+function wallShape(section: Section, bar: number, chorus: boolean, solo = false): [number, number] {
+  if (section === "intro") return [Math.min(1, bar / 3) * 0.55, 0.1];
+  // A guitar solo stands on the whole band, as Dethklok's do (owner, 2026-12-12, on Are You Ready?'s solos: "they feel
+  // like their own seperate track that happens to play on top of the song"; the scope read the wall thinning under them).
+  if (section === "break") return solo ? [0.95, 0.85] : [0.4, 0];
+  if (section === "outro") return [[0.9, 0.7, 0.5, 0.35][bar] ?? 0.3, 0.3];
+  if (chorus) return [1, 1];
+  return section === "A2" ? [0.85, 0.55] : section === "B" ? [0.8, 0.6] : [0.7, 0.35];
+}
+
+/**
+ * One bar of the wall: the bar's chord held across it, each note two detuned copies spread left and right, through a
+ * filter set by the part; it swells in and overlaps the next bar so it never drops out between them, and dies away
+ * through the outro's last bar.
+ */
+function wallBar(song: Song, tones: number[], at: number, barLen: number, section: Section, bar: number, chorus: boolean, lastBar: boolean) {
+  const w = song.wall;
+  if (!ctx || !w || !pumpBus) return;
+  const kind = WALLS[w.sound];
+  const [full, open] = wallShape(section, bar, chorus, !!song.leadBy?.break?.guitar);
+  if (full <= 0) return;
+  const oct = w.oct ?? 0;
+  const f = (deg: number, o: number) => midi(degreeMidi(song, deg, 0, o));
+  const notes = kind.drone ? [f(0, oct), f(4, oct), f(0, oct + 1)] : [f(tones[0]!, oct), f(tones[2]!, oct), f(tones[0]!, oct + 1)];
+  if (kind.third && !kind.drone) notes.push(f(tones[1]!, oct + 1));
+  // The outro's last bar dies away inside the bar (a tail past it would land on the song starting again).
+  const ring = section === "outro" && lastBar;
+  const end = at + barLen;
+  const tail = 0.25;
+  const vol = (w.vol * full) / Math.sqrt(notes.length);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = kind.q;
+  const cut = kind.shut + (kind.open - kind.shut) * open;
+  filter.frequency.setValueAtTime(cut * 0.8, at);
+  filter.frequency.linearRampToValueAtTime(cut, at + barLen * 0.5);
+  if (ring) filter.frequency.exponentialRampToValueAtTime(Math.max(120, kind.shut * 0.5), end);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.01);
-  g.gain.setValueAtTime(vol * 0.75, at + dur * 0.5);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  osc.connect(g).connect(out);
-  started(osc).start(at);
-  osc.stop(at + dur + 0.05);
-}
-
-/** A song's melody read once into notes: start step, length in steps, scale degree and accidental. */
-type Note = { step: number; len: number; deg: number; acc: number };
-const melodies = new Map<string, Note[]>();
-const songKey = new Map<Song, number>();
-function degreeMidi(song: Song, deg: number, acc: number, octave: number): number {
-  const n = song.scale.length;
-  const d = ((deg % n) + n) % n;
-  return song.root + 12 * (octave + Math.floor(deg / n)) + song.scale[d]! + acc;
-}
-/** A melody line as notes: the theme, the chorus, or the bridge the break plays (songs.ts `bridge`). */
-function melodyOf(song: Song, chorus: boolean | "bridge" = false): Note[] {
-  if (!songKey.has(song)) songKey.set(song, songKey.size);
-  const key = `${songKey.get(song)}:${chorus}`;
-  const hit = melodies.get(key);
-  if (hit) return hit;
-  const notes: Note[] = [];
-  let step = 0;
-  const line = chorus === "bridge" ? (song.bridge ?? "") : chorus && song.melodyB ? song.melodyB : song.melody;
-  for (const tok of line.split(/\s+/).filter((t) => t && t !== "|")) {
-    const parts = tok.split(":");
-    const each = 2 / parts.length;
-    for (const p of parts) {
-      if (p === "_") {
-        const last = notes[notes.length - 1];
-        if (last) last.len += each;
-      } else if (p !== ".") {
-        const m = /^(-?\d+)([#b]?)$/.exec(p);
-        if (m) notes.push({ step, len: each, deg: Number(m[1]), acc: m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0 });
-      }
-      step += each;
-    }
+  g.gain.linearRampToValueAtTime(vol, at + kind.swell);
+  if (ring) g.gain.linearRampToValueAtTime(0.0001, end);
+  else {
+    g.gain.setValueAtTime(vol, end);
+    g.gain.linearRampToValueAtTime(0.0001, end + tail);
   }
-  melodies.set(key, notes);
-  return notes;
+  filter.connect(g).connect(pumpBus);
+  // The diesel's firing: the level throbs on the beat, deep, never to silence.
+  if (kind.lope || kind.buzz) {
+    const lfo = ctx.createOscillator();
+    const depth = ctx.createGain();
+    lfo.type = kind.lope ? "sawtooth" : "sine";
+    lfo.frequency.value = kind.lope ? (kind.lope * song.bpm) / 60 / 4 : kind.buzz!;
+    depth.gain.value = vol * (kind.lope ? 0.45 : 0.15);
+    lfo.connect(depth).connect(g.gain);
+    lfo.start(at);
+    lfo.stop(end + tail);
+  }
+  notes.forEach((hz, i) => {
+    kind.waves.forEach((type, j) => {
+      const osc = ctx!.createOscillator();
+      osc.type = type;
+      osc.frequency.value = hz;
+      osc.detune.value = (j ? 1 : -1) * kind.detune + (i % 2 ? 3 : -3);
+      const pan = ctx!.createStereoPanner();
+      pan.pan.value = (j ? 1 : -1) * kind.spread * (i % 2 ? 0.7 : 1);
+      osc.connect(pan).connect(filter);
+      osc.start(at);
+      osc.stop(end + tail);
+    });
+  });
 }
 
-/** The chord of a bar: scale degrees of its root, third, fifth, octave and tenth. */
-const chordTones = (c: number) => [c, c + 2, c + 4, c + 7, c + 9];
+/**
+ * A song with only its heart left, for a part pulled back (songs.ts PartTurn `down`; owner, 2026-12-13): a heartbeat
+ * kick on the one, the wall a little lower, the bass softer, the lead as it is; no band, no other drums, no fill, no
+ * place sounds but those marked `down`, no voice lines, no style grooves, only held layers and those marked `down`.
+ * `bare` (PartTurn `down: "bare"`, the machine stalled): no kick, no bass, no lead either, the wall lower. One copy
+ * per song each.
+ */
+/** A song's stride (songs.ts `Song.stride`) with its reading marks taken out, worked out once per song. */
+const strides = new Map<Song, string>();
+function strideOf(song: Song): string {
+  let w = strides.get(song);
+  if (w === undefined) strides.set(song, (w = (song.stride ?? "").replace(/[\s|]/g, "")));
+  return w;
+}
+
+const quiet = new Map<Song, Song>();
+const stalled = new Map<Song, Song>();
+function quieted(song: Song, bare = false): Song {
+  const cache = bare ? stalled : quiet;
+  let q = cache.get(song);
+  if (!q) {
+    const per = song.steps ?? 16;
+    q = {
+      ...song,
+      kit: bare ? {} : { kick: "x" + ".".repeat(per - 1) },
+      kitB: undefined,
+      band: undefined,
+      style: undefined,
+      groove: undefined,
+      fill: undefined,
+      foley: song.foley?.filter((f) => f.down),
+      calls: undefined,
+      // Stalled, what still turns turns softly (the Marble Machine's stall sits 13 dB under its run; owner, 2026-12-13,
+      // on Cliffview Labs: "even out the loudness so there aren't parts that are way louder than others").
+      layers: song.layers?.filter((L) => L.kind === "pad" || L.kind === "drone" || L.down).map((L) => (bare ? { ...L, vol: L.vol * 0.75 } : L)),
+      bass: { ...song.bass, vol: song.bass.vol * 0.7 },
+      wall: song.wall ? { ...song.wall, vol: song.wall.vol * (bare ? 0.55 : 0.7) } : undefined,
+    };
+    cache.set(song, q);
+  }
+  return q;
+}
+
+/**
+ * Layer voices (songs.ts `GearVoice`), each made of the engine's own notes and noise: a music box's comb tooth (the
+ * tone, its inharmonic tine at 2.76 and a faint fourth ringing off fast, a tiny pluck of noise); a cog (a short pitched
+ * tick, a tooth's click above it); a crystal struck (long, an octave and a twelfth a breath out of tune, shimmering);
+ * a lab's readout blip (a short square chirping down onto its note); an ice bar struck with a mallet (its fourth
+ * partial ringing off fast).
+ */
+const GEAR_VOICES: Record<GearVoice, (out: AudioNode, at: number, f: number, vol: number, six: number) => void> = {
+  musicbox: (out, at, f, vol, six) => {
+    tone(out, at, f, Math.max(0.6, six * 6), "sine", vol, { pluck: true });
+    tone(out, at, f * 2.76, 0.18, "sine", vol * 0.35, { pluck: true });
+    tone(out, at, f * 4, 0.09, "sine", vol * 0.18, { pluck: true });
+    hiss(out, at, 0.004, vol * 0.5, 6000, "highpass");
+  },
+  cog: (out, at, f, vol) => {
+    tone(out, at, f, 0.07, "tri", vol, { pluck: true });
+    hiss(out, at, 0.008, vol * 0.9, 4200, "bandpass", 3);
+  },
+  mallet: (out, at, f, vol) => {
+    tone(out, at, f, 0.5, "sine", vol, { pluck: true });
+    tone(out, at, f * 4, 0.12, "sine", vol * 0.3, { pluck: true });
+    hiss(out, at, 0.005, vol * 0.4, 7000, "highpass");
+  },
+  blip: (out, at, f, vol) => {
+    tone(out, at, f, 0.07, "sq", vol, { from: f * 1.5, pluck: true });
+    tone(out, at, f * 2, 0.04, "sine", vol * 0.3, { pluck: true });
+  },
+  glass: (out, at, f, vol, six) => {
+    tone(out, at, f, Math.max(1.2, six * 10), "sine", vol, { pluck: true });
+    tone(out, at, f * 2.003, Math.max(0.9, six * 8), "sine", vol * 0.4, { pluck: true });
+    tone(out, at, f * 3.01, 0.5, "sine", vol * 0.2, { pluck: true });
+  },
+};
+
+/**
+ * One note of a song's lead (songs.ts `Song.lead`), as the song plays it and as the sound editor plays it alone: a guitar
+ * solo picked and bent into its held notes; else the lead fat and wide (two voices detuned, spread), with a little
+ * vibrato on held notes, into the echo.
+ */
+/**
+ * How loud each lead wave sounds against its setting (owner, 2026-12-14, for all the songs: "the saw leads still come
+ * across too loud and the solos are also too loud compared to the rest of the song"): a saw, a square or a thin pulse
+ * puts much of its energy at 1-4 kHz, where the ear is most sensitive, so at the same setting it stands far over a
+ * triangle or a sine. Each lead is weighted by its wave so a setting means the same loudness whatever the wave.
+ */
+const LEAD_WEIGHT: Record<Wave, number> = { saw: 0.6, sq: 0.7, p25: 0.7, p12: 0.65, tri: 1, sine: 1 };
+function leadNote(L: Song["lead"], wave: Wave, at: number, f: number, len: number, vol: number, six: number, from: number | undefined, held: boolean, out: AudioNode) {
+  // (A guitar solo has its own amp and level: the solo bus.)
+  if (!L.guitar) vol *= LEAD_WEIGHT[wave];
+  if (L.guitar && soloBus) {
+    guitarNote(at, f, Math.max(len, six * 0.9), vol, held ? f * Math.pow(2, -2 / 12) : undefined, L.vib ?? 0.45);
+    return;
+  }
+  const fat = wave === "sq" || wave === "saw" || wave === "p25" || wave === "p12";
+  tone(leadBus ?? out, at, f, L.pluck ? Math.max(len, six * 3) : len, wave, vol * (fat ? 0.85 : 1), { vib: L.pluck ? 0 : (L.vib ?? 0.12), from, uni: L.uni ?? (fat && !L.pluck ? 9 : undefined), pluck: L.pluck, rise: L.rise });
+}
+
+/**
+ * One sound alone, for the sound editor (owner, 2026-12-13: "make a better music editor so you can run each sound
+ * through the scope to see it's shape"): a song's lead or bass note, a layer voice, a voice line's instrument, a drum, a
+ * place sound, or a song's wall, played through the same mix as the music, so its shape is the shape it has in a song.
+ * The scope's SOUNDS panel plays these live; scripts/sound-scope.ts renders them offline and reads them.
+ */
+export type SoundSpec =
+  | { kind: "lead"; song: number | "title"; midi: number; len?: number; lead?: Partial<Song["lead"]> }
+  | { kind: "bass"; song: number | "title"; midi: number; len?: number }
+  | { kind: "layer"; voice: GearVoice | Wave; midi: number; vol?: number }
+  | { kind: "call"; voice: CallVoice; midi: number; len?: number; vol?: number }
+  | { kind: "drum"; drum: DrumKey; song?: number | "title"; hard?: boolean }
+  | { kind: "foley"; sound: FoleyKey; vol?: number }
+  | { kind: "wall"; song: number | "title"; len?: number };
+const songFor = (n: number | "title") => (n === "title" ? TITLE_SONG : SONGS[n]!);
+export function playSound(spec: SoundSpec, at?: number) {
+  if (!offline) unlockAudio();
+  if (!ctx || !pumpBus || !beatBus) return;
+  const t = at ?? ctx.currentTime + 0.05;
+  const out: AudioNode = pumpBus;
+  if (spec.kind === "lead") {
+    const song = songFor(spec.song);
+    const L = { ...song.lead, ...spec.lead };
+    songTrim?.gain.setValueAtTime(song.gain ?? 1, t);
+    leadNote(L, L.wave, t, midi(spec.midi), spec.len ?? 0.6, L.vol, 0.12, undefined, (spec.len ?? 0.6) >= 0.5, out);
+  } else if (spec.kind === "bass") {
+    const song = songFor(spec.song);
+    songTrim?.gain.setValueAtTime(song.gain ?? 1, t);
+    tone(out, t, midi(spec.midi), spec.len ?? 0.4, song.bass.wave, song.bass.vol, { pluck: true });
+  } else if (spec.kind === "layer") {
+    const v = spec.voice;
+    if (v in GEAR_VOICES) GEAR_VOICES[v as GearVoice](keysBus ?? out, t, midi(spec.midi), spec.vol ?? 0.05, 0.12);
+    else tone(keysBus ?? out, t, midi(spec.midi), 0.3, v as Wave, spec.vol ?? 0.04, { pluck: true });
+  } else if (spec.kind === "call") {
+    CALL_VOICES[spec.voice](leadBus ?? out, t, midi(spec.midi), spec.len ?? 0.8, spec.vol ?? 0.08);
+  } else if (spec.kind === "drum") {
+    drumTune = spec.song !== undefined ? (songFor(spec.song).kitTune ?? 1) : 1;
+    drum(beatBus, spec.drum as Drum, t, spec.hard ?? true);
+  } else if (spec.kind === "foley") {
+    const g = ctx.createGain();
+    g.gain.value = 2.2 * (spec.vol ?? 1);
+    g.connect(beatBus);
+    FOLEY[spec.sound](kitFor(g), t);
+  } else if (spec.kind === "wall") {
+    const song = songFor(spec.song);
+    songTrim?.gain.setValueAtTime(song.gain ?? 1, t);
+    wallBar(song, chordTones(song.chords[0]!), t, spec.len ?? 2, "A2", 3, false, false);
+  }
+}
 
 let wanted: Track | null = null;
 let playing: Track | null = null;
@@ -1003,12 +1678,75 @@ export function beginOfflineSound(seconds: number, now: () => number, sampleRate
   if (wanted && !timer) startScheduler();
 }
 /** Queue the music up to a second past the video's clock. */
+/** The bar an offline render starts on (the song render tool's `--bars`); 0 for the game. */
+let offlineFromBar = 0;
+let firstStep = 0;
+export function setOfflineFromBar(bar: number) {
+  offlineFromBar = Math.max(0, Math.floor(bar));
+}
 export function queueOfflineMusic() {
   if (offline) schedule();
 }
 /** The offline sound's own context, to render (a piece at a time, as the export queues it). */
 export function offlineSoundContext(): OfflineAudioContext | null {
   return offline;
+}
+
+/**
+ * The song scope's hooks (a dev tool at /scope; owner, 2026-12-13: "scope needs to be able to play the songs in real
+ * time for me so I can see the shape of it's movements"). `playSongFrom` starts a song now at a bar, the game's own
+ * engine playing it; `musicNow` says which step is sounding; `musicTap` gives the finished music's left and right
+ * channels for a live trace.
+ */
+export function playSongFrom(track: Track, bar: number) {
+  unlockAudio();
+  if (!ctx) return;
+  if (timer) stopScheduler();
+  offlineFromBar = Math.max(0, Math.floor(bar));
+  wanted = track;
+  playing = null;
+  announce();
+  startScheduler();
+}
+export function musicNow(): { step: number; bar: number; per: number } | null {
+  if (!ctx || !timer || !playing) return null;
+  const song = songOf(playing);
+  const per = song.steps ?? 16;
+  const cur = step - (nextAt - ctx.currentTime) / (60 / song.bpm / 4);
+  if (cur < firstStep) return { step: firstStep, bar: Math.floor(firstStep / per), per };
+  return { step: cur, bar: Math.floor(cur / per), per };
+}
+let tap: { owner: BaseAudioContext; l: AnalyserNode; r: AnalyserNode } | null = null;
+export function musicTap(): { l: AnalyserNode; r: AnalyserNode } | null {
+  if (!ctx || !musicOut) return null;
+  if (tap?.owner === ctx) return tap;
+  const split = ctx.createChannelSplitter(2);
+  const l = ctx.createAnalyser(), r = ctx.createAnalyser();
+  l.fftSize = r.fftSize = 2048;
+  musicOut.connect(split);
+  split.connect(l, 0);
+  split.connect(r, 1);
+  tap = { owner: ctx, l, r };
+  return tap;
+}
+
+/** The sound editor's tap (scope SOUNDS): the finished music's spectrum (8192 points) and its left and right channels. */
+let stap: { owner: AudioContext; fa: AnalyserNode; l: AnalyserNode; r: AnalyserNode } | null = null;
+export function soundTap(): { sampleRate: number; fa: AnalyserNode; l: AnalyserNode; r: AnalyserNode } | null {
+  if (!ctx || !musicOut) return null;
+  if (stap?.owner !== ctx) {
+    const split = ctx.createChannelSplitter(2);
+    const fa = ctx.createAnalyser(), l = ctx.createAnalyser(), r = ctx.createAnalyser();
+    fa.fftSize = 8192;
+    fa.smoothingTimeConstant = 0.55;
+    l.fftSize = r.fftSize = 2048;
+    musicOut.connect(fa);
+    musicOut.connect(split);
+    split.connect(l, 0);
+    split.connect(r, 1);
+    stap = { owner: ctx, fa, l, r };
+  }
+  return { sampleRate: ctx.sampleRate, fa: stap.fa, l: stap.l, r: stap.r };
 }
 
 /** Play this track (null: silence): "title", "match" (the playlist), or one Sector's song. It changes at the next bar. */
@@ -1077,7 +1815,11 @@ function schedule() {
       if (step % per === 0) {
         if (playing !== wanted) {
           playing = wanted;
-          step = 0;
+          // An offline render may start part-way into the song (scripts/songs-render.mjs `--bars`).
+          step = offlineFromBar * per;
+          firstStep = step;
+          // Used once: the next song starts at its beginning again.
+          offlineFromBar = 0;
         }
         // In a match: the next song when this one ends, or the one asked for.
         const len = arrangement(songOf(playing)).length * per;
@@ -1091,9 +1833,10 @@ function schedule() {
         } else if (step >= len) step = 0;
       }
       const song = songOf(playing ?? wanted);
-      if (step === 0) {
+      if (step === 0 || step === firstStep) {
         setEcho((60 / song.bpm / 4) * 3, nextAt);
         songTrim?.gain.setValueAtTime(song.gain ?? 1, nextAt);
+        airShelf?.gain.setValueAtTime(song.air ?? 0, nextAt);
       }
       playStep(song, step, nextAt);
       nextAt += 60 / song.bpm / 4;
@@ -1113,30 +1856,25 @@ function playStep(song: Song, k: number, at0: number) {
   const beat: AudioNode = beatBus ?? out;
   const per = song.steps ?? 16;
   const arr = arrangement(song);
-  const { section, bar } = arr[Math.floor(k / per) % arr.length]!;
+  // What this bar plays, worked out once for the sound and the song scope (songs.ts `barPlan`).
+  const plan = barPlan(song, Math.floor(k / per));
+  // A part pulled back to its heart (songs.ts PartTurn `down`) plays the song with only its heart left in it.
+  if (plan.down) song = quieted(song, plan.down === "bare");
+  const { section, bar, lift, hotIntro, chorus, shift, amp, chords, chord, tones } = plan;
+  const cbar = hotIntro ? bar + 6 : bar;
+  keyLift = lift;
+  tuneBody(song, keyLift, at0);
   const next = arr[(Math.floor(k / per) + 1) % arr.length]!;
-  // A hot start (the title theme): the intro is the chorus's last two bars, the whole band on.
-  const hotIntro = !!song.hot && section === "intro";
   // Each song's own way in (owner, 2026-12-08: "a lot of the song intros start the same way"): only the place's sounds,
   // the drums alone, or the bass alone, before the song starts; none set keeps the shared build-up.
   const introMode = section === "intro" && !hotIntro && !song.rise ? song.intro : undefined;
   drumTune = song.kitTune ?? 1;
+  handNow = song.hand;
+  if (k === 0) handSeed = 1 + (song.bpm * 7919) % 100000;
   const s = k % per;
   const six = 60 / song.bpm / 4;
   // Swing: the off eighths come late.
   const at = song.swing && s % 4 === 2 ? at0 + six * song.swing * 2 : at0;
-  // The middle part moves a fourth up; the outro fades.
-  // The chorus: the song's own, or else the theme a fourth up.
-  const chorus = (section === "B" || hotIntro) && !!song.melodyB;
-  const shift = section === "B" && !chorus ? 3 : 0;
-  // The outro fades all the way down, so one song hands over to the next (owner, 2026-12-06: "they do not flow together").
-  // The song's shape (owner, 2026-12-09, polish pass 6, measured): the first verse sits a little back, the chorus lifts
-  // above the verses, the outro fades.
-  const amp = section === "outro" ? [0.85, 0.62, 0.42, 0.24][bar]! : chorus ? 1.2 : section === "B" ? 0.9 : section === "A" ? 0.92 : 1;
-  const chords = chorus && song.chordsB ? song.chordsB : song.chords;
-  const cbar = hotIntro ? bar + 6 : bar;
-  const chord = chords[cbar % chords.length]! + shift;
-  const tones = chordTones(chord);
   const pitch = (deg: number, octave: number) => midi(degreeMidi(song, deg, 0, octave));
   // How hard this song pumps under its kick: hard for the club styles, gently for the rest.
   const st = song.style ?? [];
@@ -1146,24 +1884,45 @@ function playStep(song: Song, k: number, at0: number) {
     buildUp(song, bar, s, at, six, out, beat, (d) => pitch(chords[0]! + d, 0));
     return;
   }
-  const lead = section === "A" || section === "A2" || section === "B" || section === "outro" || hotIntro || introMode === "lead" || (section === "break" && !!song.bridge);
+  const lead = plan.down !== "bare" && (section === "A" || section === "A2" || section === "B" || section === "outro" || hotIntro || introMode === "lead" || (section === "break" && !!song.bridge));
   // The break keeps its drums and bass, and its layers come back for its last two bars to build into the theme.
-  const layers = (section !== "break" || bar >= 2) && !(section === "intro" && bar < 2 && !hotIntro);
+  // A bare part (a machine stalled) keeps what still turns from its first bar.
+  const layers = (section !== "break" || bar >= 2 || plan.down === "bare") && !(section === "intro" && bar < 2 && !hotIntro);
   const light = (section === "intro" && !hotIntro) || (section === "B" && !chorus) || section === "outro";
+  // The feet (songs.ts `Song.stride`): the drums, the bass and the style's groove step where the walk steps, miss
+  // where it misses, and land early or late where it stumbles; the rest of the band (the arms) plays on.
+  const walk = song.stride && section !== "intro" && section !== "outro" ? strideOf(song)[(bar % 8) * per + s] ?? "x" : "x";
+  const feet = walk !== ".";
+  const fat = at + (walk === "<" ? -six / 3 : walk === ">" ? six / 3 : 0);
 
   // Drums: all of them in the theme and the break; only the accents in the intro, middle part and outro.
   // The chorus has its own beat where the song gives one (songs.ts `kitB`).
   for (const [name, pat] of Object.entries(chorus && song.kitB ? song.kitB : song.kit) as [Drum, string][]) {
     if (introMode && introMode !== "drums") break;
     const ch = pat[s];
-    if (ch === "x" || (ch === "o" && !light)) {
+    if (feet && (ch === "x" || (ch === "o" && !light))) {
       if (section === "outro" && (bar === 3 ? s > 0 : bar === 2 && name !== "kick")) continue;
-      drum(beat, name, at, ch === "x");
+      drum(beat, name, fat, ch === "x");
     }
   }
   // A fill into each new part; a snare roll building into a chorus; a crash on the first beat of each part, so the parts
   // run into each other instead of just starting (owner, 2026-12-06: "they do not flow together very well").
   const lastBar = next.section !== section || next.bar === 0;
+  // A song that fades out (songs.ts `Song.ending`): the whole song dies away across its outro; the trim is set back at
+  // the song's first step.
+  if (s === 0 && section === "outro" && bar === 0 && song.ending === "fade" && songTrim) {
+    const g = song.gain ?? 1;
+    songTrim.gain.setValueAtTime(g, at0);
+    songTrim.gain.linearRampToValueAtTime(g * 0.7, at0 + six * per * 2);
+    songTrim.gain.exponentialRampToValueAtTime(g * 0.04, at0 + six * per * 4);
+  }
+  // The wall under the bar (songs.ts `Song.wall`).
+  // A part that stands out, brought down by the song's measured trim for that kind of part (songs.ts `levels`).
+  if (s === 0 && partLevel) {
+    const trim = song.levels?.[plan.down ? `${section}:${plan.down === "bare" ? "bare" : "down"}` : section] ?? 0;
+    partLevel.gain.setTargetAtTime(Math.pow(10, Math.min(0, trim) / 20), at0, 0.3);
+  }
+  if (s === 0 && song.wall) wallBar(song, tones, at0, six * per, section, bar, chorus, lastBar);
   // The deep song keeps its top dark: no crashes, and its fills are low toms only.
   const deep = !!song.style?.includes("deep");
   // Each song's own fill (owner, 2026-12-08: no song repeats another's parts), on the last steps of a part's last bar.
@@ -1173,7 +1932,7 @@ function playStep(song: Song, k: number, at0: number) {
     const kind = c ? FILL_DRUM[c.toLowerCase()] : undefined;
     if (c && kind) drum(beat, kind, at, c !== c.toLowerCase());
   }
-  if (s === 0 && bar === 0 && section !== "intro" && section !== "outro" && !deep) rockDrum(beat, "crash", at);
+  if (s === 0 && bar === 0 && section !== "intro" && section !== "outro" && !deep && !plan.down) rockDrum(beat, "crash", at);
   // The sounds of the place, on the beat (songs.ts `foley`), each through its own level into the drums' bus.
   if (song.foley && ctx) {
     const abs = Math.floor(k / per);
@@ -1194,7 +1953,7 @@ function playStep(song: Song, k: number, at0: number) {
   // The chorus has its own bass line where the song gives one (songs.ts `bassB`).
   const bp = chorus && song.bassB ? song.bassB : song.bass.pattern;
   const b = bp[s];
-  if (b && b !== "." && (!introMode || introMode === "bass") && !(section === "intro" && bar === 0 && !hotIntro && introMode !== "bass") && !(section === "outro" && bar === 3 && s > 0)) {
+  if (b && b !== "." && feet && plan.down !== "bare" && (!introMode || introMode === "bass") && !(section === "intro" && bar === 0 && !hotIntro && introMode !== "bass") && !(section === "outro" && bar === 3 && s > 0)) {
     let next = 1;
     while (next < 8 && bp[(s + next) % per] === ".") next++;
     // In a phonk song the 808 is the bass (the owner's phonk mix, measured: the low end sits at 33-55 Hz, under the
@@ -1209,8 +1968,8 @@ function playStep(song: Song, k: number, at0: number) {
     if (ownBass) {
       // (the style plays the bass)
     } else if (!last && !phonk && song.bpm >= 96 && next >= 4 && section !== "intro") {
-      for (let r = 0; r < next; r++) tone(out, at + r * six, r % 2 ? f * 2 : f, six * 0.85, song.bass.wave, song.bass.vol * amp * (r % 2 ? 0.75 : 1), { pluck: true });
-    } else tone(out, at, f, last ? six * per : six * next * 0.9, song.bass.wave, song.bass.vol * amp * (phonk ? 0.6 : 1), { pluck: !last && next <= 2 });
+      for (let r = 0; r < next; r++) tone(out, fat + r * six, r % 2 ? f * 2 : f, six * 0.85, song.bass.wave, song.bass.vol * amp * (r % 2 ? 0.75 : 1), { pluck: true });
+    } else tone(out, fat, f, last ? six * per : six * next * 0.9, song.bass.wave, song.bass.vol * amp * (phonk ? 0.6 : 1), { pluck: !last && next <= 2 });
   }
 
   // A song's own intro is that part alone: the place, the drums or the bass; a swelling chord; or the lead alone.
@@ -1224,20 +1983,55 @@ function playStep(song: Song, k: number, at0: number) {
   // Layers: arpeggios, picked rolls, chord stabs, held pads.
   if (layers && !introMode) {
     for (const L of song.layers ?? []) {
+      if (L.parts && !L.parts.includes(section)) continue;
       const oct = L.oct ?? 1;
-      if (L.kind === "pad") {
-        // The held chord as a tracker's arpeggio chord; soft voices stay soft.
-        if (s === 0) chipChord(keysBus ?? leadBus ?? out, at, six * per * 0.95, [0, 1, 2, 3].map((k) => pitch(tones[k]!, oct)), L.wave === "saw" || L.wave === "sq" ? "p25" : L.wave, L.vol * amp * 1.6);
+      // The drone strings: the key's root and fifth through every bar, whatever the chord; the buzz chopped on `x`.
+      if (L.kind === "drone") {
+        if (s === 0) for (const d of [0, 4]) {
+          tone(keysBus ?? out, at, pitch(d, oct), six * per * 0.98, L.wave, L.vol * amp, {});
+          // Faraday's two-frequency shimmer: a copy a fraction of a hertz off, the two beating slowly.
+          if (L.shimmer) tone(keysBus ?? out, at, pitch(d, oct) + L.shimmer, six * per * 0.98, L.wave, L.vol * amp, {});
+        }
+        if (L.pattern?.[s] === "x") tone(keysBus ?? out, at, pitch(0, oct + 1), six * 0.5, "p12", L.vol * amp * 0.8, { pluck: true });
         continue;
       }
-      const ch = L.pattern?.[s];
+      if (L.kind === "pad") {
+        // The held chord as a tracker's arpeggio chord; soft voices stay soft.
+        if (s === 0) chipChord(keysBus ?? leadBus ?? out, at, six * per * 0.95, voiced(song, tones, oct), L.wave === "saw" || L.wave === "sq" ? "p25" : L.wave, L.vol * amp * 1.6);
+        continue;
+      }
+      const ch = L.cycle && L.pattern ? L.pattern[k % L.pattern.length] : L.pattern?.[s];
       if (!ch || ch === ".") continue;
+      // A layer with its own voice (songs.ts `GearVoice`): a music box, a cog, a crystal.
+      if (L.voice) {
+        const t = tones[Number(ch)] ?? chord;
+        GEAR_VOICES[L.voice](keysBus ?? leadBus ?? out, at, pitch(t, oct), L.vol * amp, six);
+        continue;
+      }
       if (L.kind === "stab") {
         const v = (ch === "o" ? L.vol * 0.6 : L.vol) * amp;
-        for (const t of tones.slice(0, 3)) tone(out, at, pitch(t, oct), six * 0.8, L.wave, v, { pluck: true });
+        for (const f of voiced(song, tones, oct).slice(0, 3)) tone(out, at, f, six * 0.8, L.wave, v, { pluck: true });
       } else {
         const t = tones[Number(ch)] ?? chord;
         tone(keysBus ?? leadBus ?? out, at, pitch(t, oct), six * (L.kind === "arp" ? 0.9 : 1.6), L.wave, L.vol * amp, { pluck: true });
+      }
+    }
+  }
+
+  // Voice lines, each sung by an instrument (songs.ts `calls`; owner, 2026-12-13: "instrumental voices are ok as long
+  // as they sound good"): the line read from each of its start bars, in the song's key, in the middle register.
+  for (const c of song.calls ?? []) {
+    if (introMode || !c.parts.includes(section)) continue;
+    const lineBars = Math.max(1, c.line.split("|").length);
+    for (const start of c.bars ?? [0]) {
+      const local = plan.n - start;
+      if (local < 0 || local >= lineBars) continue;
+      const notes = parseLine(c.line);
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i]!;
+        if (Math.floor(n.step) !== local * per + s) continue;
+        const startAt = at + (n.step - Math.floor(n.step)) * six;
+        CALL_VOICES[c.voice](leadBus ?? out, startAt, midi(degreeMidi(song, n.deg, n.acc, c.oct ?? 1)), six * n.len * 0.95, (c.vol ?? 0.08) * amp);
       }
     }
   }
@@ -1334,19 +2128,19 @@ function playStep(song: Song, k: number, at0: number) {
     if (s === 0) tone(out, at, pitch(chord, 0) / 2, six * per * 0.97, "sine", 0.3 * amp, { vib: 0.6 });
   }
   const groove = section !== "outro" && !(section === "intro" && bar < 2);
-  if (styles.includes("psy") && groove && per === 16) {
+  if (styles.includes("psy") && groove && per === 16 && feet) {
     // Psytrance, after Astrix's "Deep Jungle Walk" (measured: 138 bpm): a tight kick on every beat, the bass rolling on
     // the three sixteenths between (the gallop), a closed hat on each sixteenth and an open hat on the off-beat.
     const q = s % 4;
-    if (q === 0) drum(beat, "kick", at, true);
+    if (q === 0) drum(beat, "kick", fat, true);
     else {
       // The roll deep (the reference's bass sits at 44-55 Hz): a sine for the weight, a saw an octave up for the bite.
-      tone(out, at, pitch(chord, 0) / 2, six * 0.8, "sine", 0.2 * amp, { pluck: true });
-      tone(out, at, pitch(chord, 0), six * 0.6, "saw", (q === 1 ? 0.05 : 0.04) * amp, { pluck: true });
+      tone(out, fat, pitch(chord, 0) / 2, six * 0.8, "sine", 0.2 * amp, { pluck: true });
+      tone(out, fat, pitch(chord, 0), six * 0.6, "saw", (q === 1 ? 0.05 : 0.04) * amp, { pluck: true });
     }
-    if (q === 2) drum(beat, "hat", at, true);
-    else drum(beat, "hat", at, false);
-    if (q === 2) drum(beat, "shaker", at, true);
+    if (q === 2) drum(beat, "hat", fat, true);
+    else drum(beat, "hat", fat, false);
+    if (q === 2) drum(beat, "shaker", fat, true);
     // A squelch every other bar, rising through the section.
     if (bar % 2 === 1 && s >= 8 && (s === 8 || s === 11 || s === 14)) acid(out, at, pitch(chord, 1) * (s === 14 ? 2 : 1), six * 1.6, 0.05 * amp, 900 + 500 * (bar % 4), s === 14);
   }
@@ -1446,10 +2240,8 @@ function playStep(song: Song, k: number, at0: number) {
   // four bars in the outro.
   if (lead) {
     // The break plays the song's bridge (songs.ts `bridge`, owner, 2026-12-09: "build and polish" each song).
-    const bridge = section === "break" && !!song.bridge;
-    const notes = melodyOf(song, bridge ? "bridge" : chorus);
-    const bridgeBars = bridge ? Math.max(1, song.bridge!.split("|").length) : 1;
-    const mbar = bridge ? bar % bridgeBars : section === "outro" ? bar + 4 : hotIntro ? bar + 6 : bar;
+    const notes = parseLine(song[plan.line] ?? "");
+    const mbar = plan.mbar;
     const local = mbar * per + s;
     // A song may hand its tune to a different instrument in each part (songs.ts `leadBy`).
     const L = song.leadBy?.[section] ?? song.lead;
@@ -1459,18 +2251,19 @@ function playStep(song: Song, k: number, at0: number) {
     for (let i = 0; i < notes.length; i++) {
       const n = notes[i]!;
       if (Math.floor(n.step) !== local) continue;
-      const startAt = at + (n.step - Math.floor(n.step)) * six;
+      // The lead's own lean (songs.ts `Song.hand.lead`): a storyteller a little behind the beat, never on the grid.
+      const startAt = at + (n.step - Math.floor(n.step)) * six + (handNow?.lead ?? 0) / 1000;
       const f = midi(degreeMidi(song, n.deg + shift, n.acc, oct));
       const prev = notes[i - 1];
       const len = six * n.len * (L.staccato ? 0.55 : 0.92);
       const from = L.slide && prev && prev.step + prev.len >= n.step - 0.01 ? midi(degreeMidi(song, prev.deg + shift, prev.acc, oct)) : undefined;
-      // The lead fat and wide (two voices detuned, spread), with a little vibrato on held notes, into the echo.
-      const fat = wave === "sq" || wave === "saw" || wave === "p25" || wave === "p12";
-      tone(leadBus ?? out, startAt, f, L.pluck ? Math.max(len, six * 3) : len, wave, vol * (fat ? 0.85 : 1), { vib: L.pluck ? 0 : (L.vib ?? 0.12), from, uni: fat && !L.pluck ? 9 : undefined, pluck: L.pluck });
+      leadNote(L, wave, startAt, f, len, vol, six, from, n.len >= 4, out);
+      if (L.guitar && soloBus) continue;
       // The tune doubled an octave under in the second theme and the chorus, so the chorus is as full as the verse before it.
       if (section === "A2" || chorus) tone(out, startAt, f / 2, len, "tri", Math.min(0.12, L.vol * 1.6), {});
       // Hair metal: the tune doubled on a screaming lead guitar in the big parts, wide vibrato on held notes.
-      if (styles.includes("glam") && big && guitarBus) tone(guitarBus, startAt, f / 2, len, "saw", 0.07 * amp, { vib: 0.5, from });
+      // 4 dB down (owner, 2026-12-14: the leads and solos "too loud compared to the rest of the song"); was 0.07.
+      if (styles.includes("glam") && big && guitarBus) tone(guitarBus, startAt, f / 2, len, "saw", 0.044 * amp, { vib: 0.5, from });
     }
   }
 
@@ -1606,6 +2399,10 @@ function acid(out: AudioNode, at: number, f: number, dur: number, vol: number, o
 /** A power chord on the guitar: root, fifth and octave, two detuned sawtooths each; `mute` a short palm-muted chug. */
 function powerChord(at: number, root: number, dur: number, vol: number, mute: boolean) {
   if (!ctx || !guitarBus) return;
+  if (handNow) {
+    at = Math.max(0, at + (handNow.band ?? 0) / 1000);
+    if (handNow.vary) vol *= 1 + handNow.vary * 0.6 * handRand();
+  }
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, at);
   g.gain.exponentialRampToValueAtTime(vol, at + 0.004);
@@ -1635,6 +2432,7 @@ function powerChord(at: number, root: number, dur: number, vol: number, mute: bo
 
 /** The rock kit under the band: a punchy kick, a fat snare with a crack, a crash cymbal. */
 function rockDrum(out: AudioNode, kind: "kick" | "snare" | "crash", at: number) {
+  if (out === beatBus && handNow && kind !== "crash") at = Math.max(0, at + (handNow[kind] ?? 0) / 1000);
   if (kind === "kick" && out === beatBus) pumpAt(at);
   if (kind === "kick") {
     voice(out, at, 150, 0.22, "sine", 0.85, 42);

@@ -38,8 +38,11 @@ uninstall the app and install the newest one fresh.
 - **The Lore codex.** The heroes, Nomsters and places of the NomNom Verse.
 - **Music.** The real NomNom main theme by **Can1Live** opens the title screen. Every Sector has its own chiptune song,
   and the title screen's follow-up song, "Are You Ready?", plays after the main theme.
+- **The board in one row.** The ten Sectors run across the middle, and each Party walks its own path along the top or
+  the bottom, its cards beside it. Every card in play shows its name, numbers and state at the whole-board zoom; zoom
+  in to half the board or one path for a closer look. Hover over a card for its text (the INFO switch turns that off).
 
-![A match: both Parties in the Dungeon, the Sectors down the middle, your hand on the left, the card you are reading on the right](screenshots/play.jpg)
+![A match: the ten Sectors in a row across the middle, each Party on its own path with its cards beside it, your hand along the bottom, the menu at the bottom right](screenshots/play.jpg)
 
 ## Controls
 
@@ -47,7 +50,8 @@ Every control can be changed under **Controls** on the title screen or **Menu** 
 
 | Action | Keyboard | Controller |
 |---|---|---|
-| Move the cursor / step a moving card | Arrows or WASD | D-pad |
+| Move the cursor | Arrows or WASD | D-pad |
+| Step a moving card along its path | Left / Right (or A / D) | D-pad left / right |
 | Choose | Enter or Space | A |
 | Back / cancel | Esc or Backspace | B |
 | Move the selected card | M | X |
@@ -58,13 +62,14 @@ Every control can be changed under **Controls** on the title screen or **Menu** 
 | Read the card under the cursor | R | Right stick click |
 | Jump to your hand, your field, the Sectors, their field | T | Left stick click |
 | End the phase | P | Start |
+| All your cards at once | Tab | |
 
 <p>
   <img src="screenshots/decks.jpg" alt="The deck builder: search the cards, build a deck, share it as a code" width="49%">
   <img src="screenshots/lore.jpg" alt="The Lore codex" width="49%">
 </p>
 
-![The Sandbox: place any card anywhere and play it by the rules](screenshots/sandbox.jpg)
+![The Sandbox: place any card anywhere, play it by the rules, and see it on the table as a match draws it](screenshots/sandbox.jpg)
 
 ## Build it
 
@@ -81,12 +86,65 @@ This repository holds the released game only, one commit per release. Developmen
 
 ## Credits
 
-**NomNom Verse** is a trading card RPG by **Senpai Studio**, created by Victor Larson. The cards and their art, names
-and text are © Senpai Studio 2024. Official site: [worldofnomnom.com](https://worldofnomnom.com). Community news, rules
-and decklists: [The NomNomicon](https://thenomnomicon.com).
+### The game
 
-Main theme, "NomNom Verse", by **Can1Live**. The card artists are credited in the game, under **Credits**.
+**NomNom Verse** is a trading card RPG by **Senpai Studio**. The cards and their art, names and text are © Senpai
+Studio 2024. Official site: [worldofnomnom.com](https://worldofnomnom.com).
+
+**The NomNom team**, as the NomNomicon's news posts name them:
+
+- **Victor Larson** (@SenpaiSlik): creator, art director and world builder; co-founder of NomNom Verse
+- **Tessa Jones** (@tyranitessa): the official Art Team
+- **Donovan Diaz**: the official Art Team, from concept work to the Sector illustrations
+- **Johnny** (@moldypotions): R&D specialist and writer
+- **Benjamin** (@Senpai | Benjamin): team member
+- **Donny** (@grimbytez): finances and Sector artwork
+- **Brian**: production manager
+- **Hunter George** (Can1Live): the official theme song
+- **Bryce Pepenbrook**: voice actor
+
+With thanks from the rulebook to **the NomNom Verse Research Squad**, and to the Kickstarter's **guest artists**:
+Emily Nancy, PONCHO, Isaac Sky Lee, Sebastian Botello, Kris Kampmann, Wafalo, AJUCHOA and Levitzo.
+
+**[The NomNomicon](https://thenomnomicon.com)**, created and maintained by **CutThroat**: the community's home for NomNom
+news, rules, decklists, lore and the artist gallery, and the source of much of what this table knows.
+
+### Card artists
+
+From the credit printed on each of the 167 cards (a card two artists share counts for both):
+
+| Artist | Cards | Artist | Cards |
+|---|---|---|---|
+| Victor Larson | 79 | Wafalo | 2 |
+| Tessa Jones | 45 | A. Boersma | 1 |
+| Donovan Diaz | 33 | A. Colby | 1 |
+| Emily Nancy | 19 | Ayveator | 1 |
+| Kyle Culp | 4 | C. Rentko | 1 |
+| AJ Uchoa | 2 | Grendel | 1 |
+| Isaac Sky Lee | 2 | J. Abel | 1 |
+| K. Campos | 2 | M. Venus | 1 |
+| Kris Kampmann | 2 | N. Gamsby | 1 |
+| Levitzo | 2 | N. Nuzzo | 1 |
+| PONCHO | 2 | P. Walker | 1 |
+| Sebastian Botello | 2 | | |
+
+**Full art:** the textless full art of 41 cards comes from
+[the NomNomicon's Full Art Alley](https://thenomnomicon.com/artist-gallery/), by Victor Larson, Emily Nancy, Tessa
+Jones and Kevin Campos, as the gallery credits it.
+
+**Lore:** the Lore codex is the lore the NomNom team shared on Discord and social media, as collected by
+[the NomNomicon](https://thenomnomicon.com/category/lore/), with art by the artists credited there, among them
+@SenpaiSlik and @tyranitessa.
+
+### Music
+
+Main theme, the NomNom official theme song, by **Can1Live** (Hunter George). The Sector songs and "Are You Ready?" are
+made for this table.
+
+### Fonts
+
+Press Start 2P (CodeMan38) and VT323 (Peter Hull), both under the SIL Open Font License.
 
 This digital table is an unofficial fan project.
 
-Last release: 2026-12-12.
+Last release: 2026-12-16.

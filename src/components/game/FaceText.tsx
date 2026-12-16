@@ -3,6 +3,7 @@ import { GENE_RULE } from "@/data/geneRules";
 import { GENE_RULINGS, TERMS, type TermRuling } from "@/data/terms";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
+import { TRIGGERS, shorten } from "./boardText";
 import { iconUrl } from "./icons";
 
 /**
@@ -158,5 +159,35 @@ export function FaceText({ cardId, fallback, flavor = true }: { cardId: string; 
       {flavor && face.flavor && <p className="pt-1 text-xs italic text-muted">{face.flavor}</p>}
     </div>
     </Tap.Provider>
+  );
+}
+
+/**
+ * A card's rules lines for the board (owner, 2026-12-14: Sectors readable zoomed out; "Make icons and short hand for
+ * things like Rest, Enter, and Local effects"): each line in the board's shorthand (boardText.ts), trigger labels as
+ * glyph tags, symbols as icons, no flavor, no tapping; sized by the parent's font size (em).
+ */
+export function BoardText({ cardId }: { cardId: string }) {
+  const face = faceOf(cardId);
+  if (!face) return null;
+  const tag = (lab: string, k: string) => {
+    const t = TRIGGERS[lab];
+    return t ? (
+      <span key={k} title={t.word} aria-label={t.word} className="mr-[0.25em] inline-block min-w-[1.25em] rounded-[0.2em] bg-black px-[0.15em] text-center leading-[1.05] text-[#ffd23a]">{t.glyph}</span>
+    ) : (
+      <span key={k} className="mr-[0.25em] inline-block rounded-[0.2em] bg-black px-[0.2em] leading-[1.05] text-white">{lab}</span>
+    );
+  };
+  return (
+    <>
+      {face.text.map((l, i) => (
+        <p key={i} className="m-0">
+          {l.label && (l.label.startsWith("{") ? <span className="mr-[0.2em]"><Inline text={l.label.replace(/:$/, "")} /></span> : tag(l.label, "l"))}
+          {l.trigger && tag(l.trigger, "t")}
+          {l.name && <b className="font-normal text-[#ffe9a8]"><Inline text={shorten(l.name)} />: </b>}
+          <Inline text={shorten(l.text)} />
+        </p>
+      ))}
+    </>
   );
 }

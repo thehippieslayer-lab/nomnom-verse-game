@@ -7,11 +7,11 @@ import { bump, endAttack, rested } from "./effects.ts";
 import { MAX_DP_IN_PLAY, MAX_XP, STARTING_HAND, type GameAction, type GameState, type Inst } from "./types.ts";
 import { answer, ask, askBottom, askOverUtility } from "./choices.ts";
 import { advanceCombat } from "./combat.ts";
-import { calledInto, collectGear, emit, imposingJobs, job, noticeEnter, pushJobs } from "./events.ts";
+import { actionResolved, called, collectGear, emit, entering, job, pushJobs } from "./events.ts";
 import { addGear, attachCost, leaveBoard, syncMaxDp, releasable, releaseBody, releaseGear, returnToHand, transformDp } from "./gear.ts";
 import { getLegalActions, moveSpaces, movesTaken, offered } from "./legal.ts";
 import { boardEvents, note } from "./journal.ts";
-import { hasKeyword, moveAt, readOnly } from "./stats.ts";
+import { hasKeyword, heartsMayFall, moveAt, readOnly } from "./stats.ts";
 import { activateLine, callSpaces, clone, currentHearts, defOf, genesOf, isChampion, isPathfinder, log, mustInst, rival, roll, takeFromHand, warpLine } from "./query.ts";
 import { afterResponse, cancelledOnDeclare, declare, handTo, openWindow, passWindow, resolveDeclared, resolveResponses } from "./respond.ts";
 import { draw, spawn } from "./setup.ts";
@@ -81,7 +81,8 @@ export function releaseOverDp(s: GameState) {
 export function shrinkKO(s: GameState) {
   // Only read while looking (K14: stats remembered for the look).
   // Relics too (owner ruling 2026-12-06): a body at 0 hearts never survives, and a Relic is a body.
-  const gone = readOnly(() => s.inst.filter((i) => (i.loc === "party" || i.loc === "nomster" || i.loc === "relic") && currentHearts(s, i) <= 0));
+  // Only the cards whose hearts can have fallen (stats.ts heartsMayFall): not every card's whole stack, every action.
+  const gone = readOnly(() => s.inst.filter((i) => (i.loc === "party" || i.loc === "nomster" || i.loc === "relic") && heartsMayFall(s, i) && currentHearts(s, i) <= 0));
   if (gone.length) koMany(s, gone, null);
 }
 
@@ -201,8 +202,7 @@ export function run(s: GameState, a: GameAction) {
       p.xp -= c.callingCost ?? 0;
       const body = spawn(s, a.cardId, p.id, "relic", a.index, { resting: false, sector: { owner: a.sectorOwner, index: a.index } });
       log(s, `${p.name} calls ${c.name} under ${s.players[a.sectorOwner]!.name} S${a.index + 1}.`);
-      emit(s, "CALL", body);
-      calledInto(s, body);
+      called(s, body);
       return;
     }
     case "attach": {
@@ -347,8 +347,7 @@ export function run(s: GameState, a: GameAction) {
       i.space = a.space;
       s.activeAlly = i.id;
       log(s, `${card(i.cardId).name} warps to ${describeSpace(s, laneOf(i), a.space)}.`);
-      noticeEnter(s, i);
-      pushJobs(s, imposingJobs(s, i));
+      actionResolved(s, i, entering(s, i));
       return;
     }
     case "attack": {
@@ -493,7 +492,7 @@ export function run(s: GameState, a: GameAction) {
         pk.role = "equipped";
       }
       log(s, `${card(i.cardId).name} swaps ${card(a.cardId).name} (now Packed) for ${card(a.with).name} (now Equipped).`);
-      pushJobs(s, imposingJobs(s, i));
+      actionResolved(s, i);
       return;
     }
     case "release": {

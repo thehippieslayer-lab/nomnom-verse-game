@@ -34,6 +34,10 @@ export type Face = {
   move?: string | null;
   power?: string | null;
   utility?: string | null;
+  /** A Sector's synergy (its region's symbol), its number of spaces and the colour of its pins. */
+  synergy?: string | null;
+  spaces?: number | null;
+  pin?: string | null;
 };
 
 const FACES: Record<number, Face> = Object.fromEntries(
@@ -57,7 +61,7 @@ export function iconId(token: string): string | undefined {
   const [k, v] = token.split(":");
   if (k === "gene") return `gene-${v}`;
   if (k === "syn") return `syn-${v}`;
-  return { hearts: "text-hearts", move: "text-move", power: "text-power", utility: "stat-utility", xp: "stat-xp", ap: "ap-activate", key: "mark-key" }[k];
+  return { hearts: "text-hearts", move: "text-move", power: "text-power", utility: "stat-utility", xp: "stat-xp", ap: "ap-activate", key: "mark-key", local: "sector-space" }[k];
 }
 
 /** What a symbol is called, for alt text and screen readers. */
@@ -66,7 +70,7 @@ export function iconName(token: string): string {
   const words = (s: string) => s.replace(/-/g, " ");
   if (k === "gene") return v === "quick-reflexes" ? "Quick Reflex" : words(v);
   if (k === "syn") return `${v} synergy`;
-  return k === "ap" ? "AP" : k === "xp" ? "XP" : k;
+  return k === "ap" ? "AP" : k === "xp" ? "XP" : k === "local" ? "Local (in this Sector)" : k;
 }
 
 /** Every face, in card-number order (for the credits). */

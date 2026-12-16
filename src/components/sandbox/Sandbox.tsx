@@ -24,7 +24,8 @@ import { SCENARIOS } from "@/engine/scenarios";
 import { explain, stat, total } from "@/engine/stats";
 import type { GameAction, GameState, GearRole, Inst, Phase, StatKey } from "@/engine/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Playmat } from "@/components/game/Playmat";
+import { RowBoard } from "@/components/game/RowBoard";
+import { LayoutEditor } from "./LayoutEditor";
 import { AttackLayer } from "@/components/game/table/AttackLayer";
 import { fxFor, type Fx } from "@/components/game/table/useMatch";
 import { useFlip } from "@/components/game/table/useFlip";
@@ -214,6 +215,8 @@ function Panel({ title, children, right }: { title: string; children: React.Reac
 }
 
 export function Sandbox() {
+  // The layout editor (owner, 2026-12-14: "move, edit, and resize any of the boxes by hand"), open on request.
+  const [editLayout, setEditLayout] = useState(false);
   const [run, setRun] = useState<Run>(fresh);
   const [undo, setUndo] = useState<Run[]>([]);
   const [pick, setPick] = useState<string | null>(null);
@@ -411,6 +414,28 @@ export function Sandbox() {
   const grow = (col: LaneSector) => ({ flex: `${col.spaces} 1 0`, minWidth: col.spaces * 46 });
   const relics = s.inst.filter((i) => i.loc === "relic");
 
+  /** Load a pasted or opened scene or bug report (a bug report replays its moves to where it went wrong). */
+  const importText = (text: string) => {
+    try {
+      const data = JSON.parse(text) as Partial<BugReport> & object;
+      if (data.kind === "nomnom-sandbox-bug" && data.start && data.actions) {
+        const st = fromScene(data.start);
+        let cur = st;
+        for (const a of data.actions) cur = Kernel.apply(cur, a);
+        push({ start: st, actions: data.actions, state: cur });
+        setWrong(data.wrong ?? "");
+        setExpected(data.expected ?? "");
+        setNote(`bug report loaded: ${data.actions.length} moves replayed`);
+      } else {
+        const st = fromScene(data as Parameters<typeof fromScene>[0]);
+        push({ start: st, actions: [], state: st });
+        setNote("scene loaded");
+      }
+    } catch {
+      setNote("that is neither a scene nor a bug report");
+    }
+  };
+
   return (
     <div className="grid gap-3 p-3 xl:grid-cols-[220px_minmax(0,1fr)_280px]">
       {/* The card picker. */}
@@ -533,10 +558,14 @@ export function Sandbox() {
           </FitWidth>
         </Panel>
 
+        <Panel title="Layout editor" right={<button type="button" className="rounded border border-line px-2 py-0.5 text-xs hover:border-[#f3973a]" onClick={() => setEditLayout((v) => !v)}>{editLayout ? "Close" : "Open"}</button>}>
+          {editLayout ? <LayoutEditor state={s} /> : <p className="text-xs text-muted">Move, resize and type the numbers of any box on the board or the screen, then export the layout for Claude (owner, 2026-12-14).</p>}
+        </Panel>
+
         <Panel title="On the table" right={<span className="text-xs text-muted">the board as /play draws it, with its effects</span>}>
-          <div ref={matsRef} className="mx-auto flex w-full max-w-[900px] flex-col gap-1">
-            <Playmat state={s} owner={1} flipped onInspect={setPick} fx={fx} />
-            <Playmat state={s} owner={0} flipped={false} onInspect={setPick} fx={fx} />
+          {/* The board in one row, as /play draws it (owner, 2026-12-14), A along the bottom. */}
+          <div ref={matsRef} className="mx-auto flex w-full flex-col gap-1">
+            <RowBoard state={s} near={0} onInspect={setPick} fx={fx} />
           </div>
           <AttackLayer fx={fx} anim cardOf={(id) => s.inst.find((x) => x.id === id)?.cardId} />
         </Panel>
@@ -903,29 +932,26 @@ export function Sandbox() {
             <Small
               onClick={() => {
                 const text = prompt("Paste a scene or a bug report");
-                if (!text) return;
-                try {
-                  const data = JSON.parse(text) as Partial<BugReport> & object;
-                  if (data.kind === "nomnom-sandbox-bug" && data.start && data.actions) {
-                    // A bug report: its board and every move, replayed to where it went wrong.
-                    const st = fromScene(data.start);
-                    let cur = st;
-                    for (const a of data.actions) cur = Kernel.apply(cur, a);
-                    push({ start: st, actions: data.actions, state: cur });
-                    setWrong(data.wrong ?? "");
-                    setExpected(data.expected ?? "");
-                    setNote(`bug report loaded: ${data.actions.length} moves replayed`);
-                  } else {
-                    const st = fromScene(data as Parameters<typeof fromScene>[0]);
-                    push({ start: st, actions: [], state: st });
-                  }
-                } catch {
-                  setNote("that is neither a scene nor a bug report");
-                }
+                if (text) importText(text);
               }}
             >
               import
             </Small>
+            {/* A saved bug report or scene is a file: open it directly (sandbox pass, 2026-12-14). */}
+            <label className="cursor-pointer">
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                aria-label="Import a bug report or scene file"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) importText(await f.text());
+                }}
+              />
+              <span className="inline-block rounded-[3px] border-2 border-[#2b3a5e] px-1.5 py-0.5 text-xs hover:border-[#f3973a]">import file</span>
+            </label>
             <Small onClick={() => (push(fresh()), setSel(null))}>empty board</Small>
           </div>
           <div className="mt-2 flex gap-1">

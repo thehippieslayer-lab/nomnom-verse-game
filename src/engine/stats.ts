@@ -10,7 +10,7 @@
  *   8 attack-only lines (`attack` gate), when the stat is asked for an Attack
  *   9 clamps: a modifier with `min` never takes the stat below it; nothing goes below 0
  */
-import { card } from "../data/cards.ts";
+import { CARDS, card } from "../data/cards.ts";
 import { sectorOf, sectorRules, sectorsApart } from "./board.ts";
 import { effectsOn, timedMod } from "./effects.ts";
 import { activeGenes, nimbleExtra } from "./genes.ts";
@@ -91,13 +91,15 @@ export function printsKeyword(cardId: string, k: Keyword): boolean {
  * skip a card from its face before listing its lines (owner, 2026-12-09: "broad handlers, not a bunch of constant
  * small checks").
  */
-type Face = { keywords: Set<Keyword>; auraBits: number };
+type Face = { keywords: Set<Keyword>; auraBits: number; kinds: Set<Ability["kind"]>; ons: Set<string> };
 const faces = new Map<string, Face>();
 function faceIndex(cardId: string): Face {
   let f = faces.get(cardId);
   if (!f) {
-    f = { keywords: new Set(), auraBits: 0 };
+    f = { keywords: new Set(), auraBits: 0, kinds: new Set(), ons: new Set() };
     for (const a of card(cardId).abilities ?? []) {
+      f.kinds.add(a.kind);
+      if (a.kind === "trigger") f.ons.add(a.on);
       if (a.kind === "keyword") f.keywords.add(a.keyword);
       const sc = scoped(a);
       if (!sc || sc.who === "self") continue;
@@ -109,9 +111,38 @@ function faceIndex(cardId: string): Face {
   return f;
 }
 
+/**
+ * Can anything lower a card's maximum hearts? Read once from every card's lines (a static with a negative hearts
+ * change); none in the Base Set. While none can and no timed effect does, a card's hearts total falls only when it
+ * is an "X" total, so the after-action KO sweep (actions.ts shrinkKO) need only look at cards that have taken damage,
+ * have no printed hearts left, or count X (trigger audit, 2026-12-15: it worked out every card's hearts after every
+ * action, 22% of the engine's time).
+ */
+export const PRINTED_HEART_LOSS = CARDS.some((c) => (c.abilities ?? []).some((a) => a.kind === "static" && (a.mod.hearts ?? 0) < 0));
+export function heartsMayFall(s: GameState, i: Inst): boolean {
+  if (i.damage > 0 || !(i.hearts > 0) || defOf(i).xStats?.includes("hearts")) return true;
+  return PRINTED_HEART_LOSS || s.effects.some((e) => (e.mod?.hearts ?? 0) < 0);
+}
+
 /** A card and what is attached to it in use: does any face print this keyword, or this kind of aura? */
 function wornKeyword(i: Inst, k: Keyword): boolean {
   return printsKeyword(i.cardId, k) || i.gear.some((g) => g.role !== "packed" && printsKeyword(g.cardId, k));
+}
+/**
+ * Does the card or anything it has in use print a trigger line for this event? Asked before its lines are listed, so
+ * an event skips the many cards that never answer it (trigger audit, 2026-12-15).
+ */
+export function wornTrigger(i: Inst, on: string): boolean {
+  return faceIndex(i.cardId).ons.has(on) || i.gear.some((g) => g.role !== "packed" && faceIndex(g.cardId).ons.has(on));
+}
+/** Does a card's face print any line of this kind (a Sector's rules: any static, keyword or genes line)? */
+export function printsKind(cardId: string, kind: Ability["kind"]): boolean {
+  return faceIndex(cardId).kinds.has(kind);
+}
+/** The rules card of the Sector a card stands in, if it stands in one. */
+function rulesAt(s: GameState, i: Inst): string | undefined {
+  const sec = sectorOf(s, i);
+  return sec ? sectorRules(s, sec.owner, sec.index) : undefined;
 }
 function auraBits(i: Inst): number {
   let b = faceIndex(i.cardId).auraBits;
@@ -213,8 +244,21 @@ export function genes(s: GameState, i: Inst): string[] {
   if (i.loc === "relic") return [];
   // Basics and Sectors (stages 1-2): no Genetics, printed or granted; text that uses them finds none.
   if (s.stage && s.stage < 3) return [];
+  // Remembered while the state is only read, like the stats (trigger audit, 2026-12-15).
+  if (genesMemo) {
+    const hit = genesMemo.get(i.id);
+    if (hit) return hit;
+    const v = genesNow(s, i);
+    genesMemo.set(i.id, v);
+    return v;
+  }
+  return genesNow(s, i);
+}
+
+function genesNow(s: GameState, i: Inst): string[] {
   const granted: string[] = [];
-  const all = [...selfAbilities(i, s), ...regional(s, i), ...auras(s, i, "genes")].map((x) => x.a);
+  const r = IN_PLAY.has(i.loc) ? rulesAt(s, i) : undefined;
+  const all = [...selfAbilities(i, s), ...(r && printsKind(r, "genes") ? regional(s, i) : []), ...auras(s, i, "genes")].map((x) => x.a);
   for (const a of all) if (a.kind === "genes") granted.push(...(a.grant ?? []));
   let out = activeGenes(i.stunned, defOf(i).genetics, granted);
   for (const a of all) {
@@ -228,7 +272,10 @@ export function genes(s: GameState, i: Inst): string[] {
 export function hasKeyword(s: GameState, i: Inst, k: Keyword): boolean {
   const has = (x: Carried) => x.a.kind === "keyword" && x.a.keyword === k;
   // Its own lines only when a face it wears prints the keyword; a Sector's Regional Effect can give it to anyone.
-  return (wornKeyword(i, k) && selfAbilities(i, s).some(has)) || regional(s, i).some(has);
+  if (wornKeyword(i, k) && selfAbilities(i, s).some(has)) return true;
+  // A Sector's Regional Effect, only when its face prints this keyword (most print none).
+  const r = IN_PLAY.has(i.loc) ? rulesAt(s, i) : undefined;
+  return !!r && printsKeyword(r, k) && regional(s, i).some(has);
 }
 
 /** Is `i` where `where` reaches from `src`? */
@@ -255,7 +302,7 @@ function auras(s: GameState, i: Inst, kind: "static" | "genes" = "static"): Carr
     });
     if (!lines.length) continue;
     // Alive without counting auras, so two aura cards never ask each other forever.
-    if (total(explain(s, other, "hearts", undefined, false)) <= other.damage) continue;
+    if (heartsMayFall(s, other) && total(explain(s, other, "hearts", undefined, false)) <= other.damage) continue;
     for (const x of lines) {
       const sc = scoped(x.a);
       if (!sc || sc.who === "self" || x.a.kind !== kind) continue;
@@ -310,7 +357,8 @@ export function explain(s: GameState, i: Inst, key: StatKey, vs?: Inst, withAura
   for (const x of selfAbilities(i, s, key === "power" ? vs : undefined)) line(x);
   if (key === "move") add("Nimble", nimbleExtra(genes(s, i), sectorSynergy(s, i)));
   if (withAuras) for (const x of auras(s, i)) line(x);
-  for (const x of regional(s, i)) line(x);
+  const r = IN_PLAY.has(i.loc) ? rulesAt(s, i) : undefined;
+  if (r && printsKind(r, "static")) for (const x of regional(s, i)) line(x);
   for (const t of timedMod(s, i, key)) add(t.source, t.amount);
   return parts;
 }
@@ -332,17 +380,20 @@ export function total(parts: Part[]): number {
  */
 let memo: Map<string, number> | null = null;
 let carriedMemo: Map<string, Carried[]> | null = null;
+let genesMemo: Map<string, string[]> | null = null;
 
 /** Run `fn`, which must not change the state, with stats remembered for its length. */
 export function readOnly<T>(fn: () => T): T {
   if (memo) return fn();
   memo = new Map();
   carriedMemo = new Map();
+  genesMemo = new Map();
   try {
     return fn();
   } finally {
     memo = null;
     carriedMemo = null;
+    genesMemo = null;
   }
 }
 

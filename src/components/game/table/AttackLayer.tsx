@@ -88,7 +88,13 @@ function AttackDrawn({ by, target, cardId }: { by: string; target: string; cardI
   }, [by, target]);
   if (!pts || !cardId) return null;
   const st = attackStyle(cardId);
-  const { a, b } = pts;
+  // Only a card whose face gives it range attacks from afar (owner, 2026-12-13: "a lot of projectile for cards that
+  // don't have long range or targeting effects"). Any other card strikes up close: its effect starts right beside the
+  // target, so nothing flies across the board.
+  const b = pts.b;
+  const far = Math.hypot(b.x - pts.a.x, b.y - pts.a.y) || 1;
+  const close = Math.min(70, far);
+  const a = st.ranged ? pts.a : { x: b.x - ((b.x - pts.a.x) / far) * close, y: b.y - ((b.y - pts.a.y) / far) * close };
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
@@ -99,7 +105,7 @@ function AttackDrawn({ by, target, cardId }: { by: string; target: string; cardI
   const glow = { filter: `drop-shadow(0 0 6px ${c})` } as CSSProperties;
   const anim = (name: string, ms: number, delay = 0): CSSProperties => ({ animation: `${name} ${Math.round(ms * 1.4)}ms ease-out ${Math.round(delay * 1.4)}ms both` });
   // The card's emblem: thrown or fired at the target from afar, swung onto it up close.
-  const thrown = ["shot", "beam", "zap", "flame", "wave", "sonic", "sting", "wail", "frost", "magic"].includes(st.kind);
+  const thrown = !!st.ranged && ["shot", "beam", "zap", "flame", "wave", "sonic", "sting", "wail", "frost", "magic"].includes(st.kind);
   const fs = 36 * (st.boss ? 1.4 : 1);
   const emblem = st.token ? (
     <g style={{ filter: `drop-shadow(0 0 5px ${c}) drop-shadow(2px 2px 0 #000)${st.hue ? ` hue-rotate(${st.hue}deg)` : ""}` }}>

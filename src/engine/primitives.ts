@@ -9,7 +9,7 @@ import { carried, fits, hasKeyword, ignoresRegional, inReach, isType, printsKeyw
 import { MAX_XP, NOMSTER_SLOTS, type ChoiceOption, type Effect, type GearRole, type GameState, type Inst, type Job, type Player } from "./types.ts";
 import { ask, askDiscard, askResearch, askReturnOrder } from "./choices.ts";
 import { applyDamage, heal } from "./combat.ts";
-import { calledInto, emit, noticeEnter } from "./events.ts";
+import { calledInto, changedSector, emit, noticeEnter } from "./events.ts";
 import { addGear, attachCost, mayEquip, releaseBody, releaseGear, returnToHand, roomForCompanion, roomToEquip, roomToPack } from "./gear.ts";
 import { pickPool } from "./legal.ts";
 import { ON_BOARD, callSpaces, clone, currentHearts, defOf, freeNomsterSpaces, hasBody, isPathfinder, keyTaken, log, otherLocals, rival, roll, sameName, unique } from "./query.ts";
@@ -310,8 +310,7 @@ export function runEffect(s: GameState, j: Job, e: Effect): void {
       const was = sectorOf(s, target);
       target.space = to;
       log(s, `${name}: ${defOf(target).name} is Warped ${e.forward ? "forward" : "back"} to ${describeSpace(s, lane, to)}.`);
-      const now = sectorOf(s, target);
-      if (now && (!was || was.k !== now.k)) noticeEnter(s, target);
+      changedSector(s, target, was);
       return;
     }
     case "mastermind": {

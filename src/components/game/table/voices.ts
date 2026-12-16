@@ -218,6 +218,12 @@ export const FOLEY = {
   sonar: (k: Kit, t: number) => (k.v(t, 1320, 0.5, "sine", 0.07), k.v(t + 0.38, 1320, 0.4, "sine", 0.03)),
   printer: (k: Kit, t: number) => (k.chop(t, 0.45, 900, 1100, 38, 0.05, 4000), k.n(t, 0.45, 0.03, 3000, "bandpass", 2)),
   seaWind: (k: Kit, t: number) => (k.n(t, 2.2, 0.06, 700, "bandpass", 0.6), k.n(t + 0.6, 1.4, 0.04, 1300, "bandpass", 0.7)),
+  // Cliffview Labs' experiment (owner, 2026-12-13: "move on to Cliffview Labs"; SONG_PLAN.md): the device charging, a
+  // rising whine under a hum; and a test fizzling out, the charge sputtering and falling away.
+  charge: (k: Kit, t: number) => (k.v(t, 180, 1.7, "sawtooth", 0.025, 1900), k.v(t, 90, 1.7, "sine", 0.06, 360), k.n(t + 1.2, 0.5, 0.04, 5000, "highpass")),
+  fizzle: (k: Kit, t: number) => (k.chop(t, 0.9, 1400, 160, 22, 0.05, 2600), k.n(t, 1.1, 0.05, 1800, "bandpass", 0.8), k.v(t, 360, 1.2, "sine", 0.05, 60)),
+  // The device firing: a beam tearing down from high, a crack of air, a thud through the cliff.
+  beam: (k: Kit, t: number) => (k.v(t, 2400, 0.6, "sawtooth", 0.035, 300), k.n(t, 0.25, 0.08, 3500, "bandpass", 1.2), k.v(t, 70, 0.7, "sine", 0.14, 38)),
   // Dino Mart: the shop.
   doorChime: (k: Kit, t: number) => (k.v(t, k.m(88), 0.6, "sine", 0.08), k.v(t + 0.22, k.m(84), 0.8, "sine", 0.08)),
   register: (k: Kit, t: number) => (k.n(t, 0.12, 0.12, 2400, "bandpass", 1.5), k.v(t + 0.1, k.m(96), 0.5, "triangle", 0.07), k.v(t + 0.1, k.m(103), 0.4, "sine", 0.04)),
@@ -228,36 +234,64 @@ export const FOLEY = {
   // An old diesel turning over for the first time in years (owner, 2026-12-08): the starter grinding, the engine
   // coughing and dying twice, then catching with a bang of black smoke and settling into a rough, lumpy idle.
   diesel: (k: Kit, t: number) => {
+    // Deeper (owner, 2026-12-12: "The diesel in the beginning needs to be deeper, more like a real industrial engine"):
+    // the starter grinds an octave lower, each turn thumps the block, and it catches into a big, lumpy idle.
     const crank = (at: number, n: number) => {
       for (let i = 0; i < n; i++) {
-        k.chop(at + i * 0.21, 0.17, 38, 46, 9, 0.22, 900);
-        k.n(at + i * 0.21, 0.12, 0.08, 1800, "bandpass", 1.5);
+        k.chop(at + i * 0.24, 0.2, 24, 29, 8, 0.26, 600);
+        k.v(at + i * 0.24, 55, 0.12, "sine", 0.12, 38);
+        k.n(at + i * 0.24, 0.1, 0.05, 1100, "bandpass", 1.5);
       }
-      k.v(at, 420, n * 0.21, "sawtooth", 0.03, 380);
+      k.v(at, 260, n * 0.24, "sawtooth", 0.025, 220);
     };
     crank(t, 4);
-    k.chop(t + 0.9, 0.25, 34, 28, 11, 0.18, 700);
-    crank(t + 1.35, 5);
-    k.chop(t + 2.4, 0.3, 36, 30, 12, 0.2, 700);
-    crank(t + 2.9, 3);
-    pop(k, t + 3.55, 0.3);
-    k.chop(t + 3.6, 2.4, 30, 34, 13, 0.26, 1100);
-    k.n(t + 3.6, 2.2, 0.05, 900, "bandpass", 0.8);
+    k.chop(t + 1, 0.3, 22, 17, 9, 0.22, 500);
+    crank(t + 1.45, 5);
+    k.chop(t + 2.7, 0.35, 23, 18, 10, 0.24, 500);
+    crank(t + 3.2, 3);
+    pop(k, t + 3.95, 0.34);
+    k.v(t + 3.95, 70, 0.5, "sine", 0.2, 32);
+    k.chop(t + 4, 2.6, 19, 22, 11, 0.3, 700);
+    k.n(t + 4, 2.4, 0.04, 600, "bandpass", 0.8);
   },
+  // Zoe's shop at work (owner, 2026-12-12: "more shop tools"): an angle grinder biting and showering sparks, an impact
+  // gun rattling a nut off, a hammer ringing on an anvil.
+  grinder: (k: Kit, t: number) => {
+    k.v(t, 2400, 1.1, "sawtooth", 0.018, 3100);
+    k.chop(t, 1.1, 1200, 1500, 60, 0.05, 6000);
+    for (let i = 0; i < 9; i++) k.n(t + 0.1 + i * 0.1, 0.06, 0.05, 7000, "highpass");
+  },
+  impactGun: (k: Kit, t: number) => (k.chop(t, 0.45, 70, 60, 28, 0.2, 3000), k.n(t, 0.45, 0.05, 2200, "bandpass", 2), k.chop(t + 0.6, 0.25, 70, 64, 30, 0.18, 3000)),
+  anvil: (k: Kit, t: number) => (k.v(t, 1760, 0.6, "triangle", 0.06, 1740), k.v(t, 2637, 0.45, "sine", 0.04), k.n(t, 0.03, 0.18, 4000, "highpass"), k.d("metal", t, true)),
   // A machine press stamping, an industrial hit.
   press: (k: Kit, t: number) => (k.d("metal", t), k.v(t, 90, 0.18, "square", 0.12, 50), k.n(t, 0.08, 0.16, 5000, "highpass"), k.n(t + 0.06, 0.2, 0.06, 2500, "bandpass", 3)),
   steam: (k: Kit, t: number) => k.n(t, 0.5, 0.1, 6000, "highpass"),
   explosion: (k: Kit, t: number) => (pop(k, t, 0.42), rubble(k, t + 0.08, 0.2)),
+  // Someone walking up to the fire, or past it, through dry leaves and twigs (the Restful Bonfire: friends and foes coming
+  // and going).
+  leafSteps: (k: Kit, t: number) => {
+    for (let i = 0; i < 2; i++) {
+      k.n(t + i * 0.34, 0.09, 0.07, 1700, "bandpass", 1.1);
+      k.n(t + i * 0.34, 0.05, 0.06, 300, "lowpass");
+      k.n(t + i * 0.34 + 0.05, 0.03, 0.03, 4200, "bandpass", 3);
+    }
+  },
+  // Zoe's shop radio and her record (owner, 2026-12-13: Danger Days is what Zoe plays in the garage): the dial swept
+  // through static until the station locks on; four sticks counting the band in; her rocket launcher, the whoosh and
+  // the blast.
+  radioTune: (k: Kit, t: number) => {
+    for (let i = 0; i < 6; i++) k.n(t + i * 0.12, 0.1, 0.05, 900 + i * 500, "bandpass", 4);
+    k.v(t, 600, 0.7, "sine", 0.02, 2600);
+    k.v(t + 0.75, 1000, 0.05, "square", 0.02);
+  },
+  stick: (k: Kit, t: number) => (k.d("block", t, true), k.n(t, 0.02, 0.08, 3500, "highpass")),
+  rocket: (k: Kit, t: number) => (k.n(t, 0.5, 0.12, 2400, "bandpass", 1.2), k.v(t, 300, 0.5, "sawtooth", 0.03, 1400), pop(k, t + 0.52, 0.45), rubble(k, t + 0.6, 0.22)),
   wrench: (k: Kit, t: number) => (k.chop(t, 0.22, 140, 140, 70, 0.1, 2600), k.chop(t + 0.28, 0.12, 140, 140, 70, 0.1, 2600)),
   // Hush Street Alley: crime in the shadows, things moving underground.
   steps: (k: Kit, t: number) => (k.n(t, 0.05, 0.12, 380, "lowpass"), k.n(t + 0.24, 0.05, 0.1, 340, "lowpass")),
-  wolfWhistle: (k: Kit, t: number) => (k.v(t, 1400, 0.18, "sine", 0.06, 2600), k.v(t + 0.26, 1500, 0.35, "sine", 0.06, 900)),
   critter: (k: Kit, t: number) => (rnd() < 0.5 ? screech(k, t, 1700 + rnd() * 900, 0.3, 0.035) : (chirp(k, t, 1500, 0.04), chirp(k, t + 0.14, 1800, 0.035))),
   drip: (k: Kit, t: number) => k.v(t, 900 + rnd() * 300, 0.08, "sine", 0.05, 2100),
   // Street Top Marketplace: the market in the sun.
-  crowd: (k: Kit, t: number) => {
-    for (let i = 0; i < 6; i++) k.n(t + i * 0.13 + rnd() * 0.05, 0.12, 0.035, 500 + rnd() * 700, "bandpass", 4);
-  },
   coins: (k: Kit, t: number) => {
     for (let i = 0; i < 4; i++) k.v(t + i * 0.05 + rnd() * 0.02, 3800 + rnd() * 1400, 0.12, "triangle", 0.03);
   },
@@ -270,10 +304,6 @@ export const FOLEY = {
   frog: (k: Kit, t: number) => (k.chop(t, 0.16, 140, 120, 34, 0.12, 900), k.chop(t + 0.3, 0.12, 150, 130, 36, 0.1, 900)),
   owl: (k: Kit, t: number) => (k.v(t, 420, 0.28, "sine", 0.07, 380), k.v(t + 0.42, 430, 0.22, "sine", 0.06, 400), k.v(t + 0.7, 400, 0.5, "sine", 0.06, 360)),
   farBattle: (k: Kit, t: number) => (clang(k, t, 600, 0.025), clang(k, t + 0.3, 760, 0.02), k.v(t + 0.55, 70, 0.6, "sine", 0.1, 40)),
-  passerby: (k: Kit, t: number) => {
-    for (let i = 0; i < 4; i++) k.n(t + i * 0.28, 0.05, 0.07, 420, "lowpass");
-    k.t(t + 0.4, 330, 0.2, "tri", 0.04, { from: 280 });
-  },
   // Hush Street Alley: a lighter flicked in the dark (its own sound, not Zoe's steam).
   lighter: (k: Kit, t: number) => (k.n(t, 0.04, 0.12, 5000, "bandpass", 2), k.n(t + 0.06, 0.6, 0.02, 1200, "bandpass", 1)),
   // Hunger's Edge Lumber Co. (owner, 2026-12-08: "hand saw rhythm, chain build up, heavy log drops, OH!").
@@ -286,7 +316,16 @@ export const FOLEY = {
     for (let i = 0; i < 6; i++) k.chop(t + 0.3 + i * 1.15, 1.1, 70 + i * 22, 90 + i * 26, 18 + i * 9, 0.06 + i * 0.022, 1400 + i * 500);
   },
   logDrop: (k: Kit, t: number) => (thud(k, t, 70, 0.5), rubble(k, t + 0.05, 0.12), k.n(t, 0.4, 0.06, 300, "lowpass")),
-  shoutOh: (k: Kit, t: number) => (k.g(t, 0.45, 190, 150, 0.16, 5, 900), k.g(t, 0.45, 285, 225, 0.08, 5, 1200)),
+  // A tree coming down (owner, 2026-12-12: "Add a Tiiiimber with a tree crashing down"): the trunk creaking as it goes,
+  // the rush of the fall, the ground-shaking thud and the branches settling.
+  treeFall: (k: Kit, t: number) => {
+    k.chop(t, 0.9, 95, 60, 22, 0.08, 700);
+    k.n(t + 0.5, 0.9, 0.09, 1800, "bandpass", 0.6);
+    k.n(t + 0.9, 0.5, 0.07, 700, "bandpass", 0.8);
+    thud(k, t + 1.35, 52, 0.7);
+    rubble(k, t + 1.4, 0.16);
+    for (let i = 0; i < 6; i++) k.n(t + 1.5 + i * 0.09 + rnd() * 0.05, 0.08, 0.04, 2600 + rnd() * 1500, "bandpass", 2);
+  },
   // Rain Master's Canopy ("killer banjo licks, storms, water falls, wind, lightning").
   rainfall: (k: Kit, t: number) => rain(k, t, 1.8, 0.05),
   waterfall: (k: Kit, t: number) => (k.n(t, 2.4, 0.05, 500, "lowpass"), k.n(t, 2.4, 0.025, 2400, "bandpass", 0.5)),
@@ -296,9 +335,6 @@ export const FOLEY = {
   thunderclap: (k: Kit, t: number) => (crackle(k, t, 6, 1500, 4000, 0.08), thunder(k, t + 0.05, 0.28)),
   // Whispering Swamplands ("creepy, ethereal, calls from the dark echo").
   swampGlug: (k: Kit, t: number) => (bubbles(k, t, 3, 180, 0.08), k.v(t, 70, 0.3, "sine", 0.08, 50)),
-  darkCall: (k: Kit, t: number) => {
-    for (let i = 0; i < 4; i++) howl(k, t + i * 0.38, 62, 0.5, 0.07 * 0.55 ** i);
-  },
   reeds: (k: Kit, t: number) => {
     for (let i = 0; i < 5; i++) k.n(t + i * 0.09 + rnd() * 0.04, 0.18, 0.025, 2600 + rnd() * 1500, "bandpass", 2);
   },
@@ -309,13 +345,6 @@ export const FOLEY = {
   // A raven's harsh "kraa", twice, from the dead trees.
   ravenCaw: (k: Kit, t: number) => (screech(k, t, 720, 0.26, 0.05), k.n(t, 0.24, 0.03, 900, "bandpass", 3), screech(k, t + 0.42, 660, 0.3, 0.045), k.n(t + 0.42, 0.28, 0.025, 850, "bandpass", 3)),
   // Laughter out in the fog: a cackle falling away, then its echo, quieter.
-  spookyLaugh: (k: Kit, t: number) => {
-    for (const [d, v] of [[0, 0.045], [0.95, 0.018]] as const)
-      for (let i = 0; i < 6; i++) {
-        k.v(t + d + i * 0.15, 500 - i * 32, 0.11, "triangle", v, 440 - i * 32);
-        k.n(t + d + i * 0.15, 0.09, v * 0.5, 1400, "bandpass", 2);
-      }
-  },
   // The Dark and Deep (owner, 2026-12-09: "always a bigger fish"): one fish call, three notes, an octave lower for each
   // bigger fish; the big one growls, the huge one shakes the deep.
   smallFish: (k: Kit, t: number) => fishCall(k, t, 880, 0.03, "sine"),
@@ -382,9 +411,6 @@ export const FOLEY = {
   biggerChomp: (k: Kit, t: number) => (k.v(t, 45, 0.6, "sine", 0.18, 30), snap(k, t, 90, 0.3), k.n(t, 0.5, 0.1, 200, "lowpass")),
   // The Dockside Kraken ("fighting the Kraken while drinking rum and singing").
   mugs: (k: Kit, t: number) => (k.v(t, 2300, 0.15, "triangle", 0.04), k.v(t + 0.03, 2650, 0.15, "triangle", 0.035), k.n(t, 0.05, 0.05, 3000, "bandpass", 2)),
-  hey: (k: Kit, t: number) => {
-    for (let i = 0; i < 4; i++) k.g(t + rnd() * 0.03, 0.2, 220 + i * 40, 180 + i * 30, 0.06, 4, 1500);
-  },
   cannon: (k: Kit, t: number) => (pop(k, t, 0.3), k.v(t, 60, 0.5, "sine", 0.15, 35)),
   tentacle: (k: Kit, t: number) => (k.n(t, 0.12, 0.2, 900, "lowpass"), squelch(k, t + 0.04, 180, 0.12)),
   // Slippery Caverns: icicles, the cave breathing, something sliding past.
@@ -438,7 +464,6 @@ export const FOLEY = {
   crystalBall: (k: Kit, t: number) => (k.t(t, k.m(84), 1.2, "sine", 0.03, { vib: 0.8 }), k.n(t, 1, 0.02, 2500, "bandpass", 8)),
   // Spiny Gardens: cactus spines, an "ouch", a rattlesnake.
   prick: (k: Kit, t: number) => spines(k, t, 3, 0.05),
-  ouch: (k: Kit, t: number) => k.t(t, 900, 0.22, "sq", 0.04, { from: 1400 }),
   rattle: (k: Kit, t: number) => {
     for (let i = 0; i < 18; i++) k.n(t + i * 0.05, 0.03, 0.04, 6000, "highpass");
   },

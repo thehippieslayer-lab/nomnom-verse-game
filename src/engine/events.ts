@@ -2,7 +2,7 @@
 // Split out of engine.ts in K10 with no change in behaviour.
 import { card } from "../data/cards.ts";
 import { local, sectorOf, sectorRules } from "./board.ts";
-import { gateOpen, gearDisabled } from "./stats.ts";
+import { gateOpen, gearDisabled, wornTrigger } from "./stats.ts";
 import type { Effect, Gear, GameState, Inst, Job, TriggerOn } from "./types.ts";
 import { ask } from "./choices.ts";
 import { runEffect } from "./primitives.ts";
@@ -14,13 +14,46 @@ import { note } from "./journal.ts";
  * Lane it enters that Sector; a Relic enters the Sector it lies under. A Champion on the Entrance enters nothing yet.
  */
 export function calledInto(s: GameState, i: Inst) {
-  if (i.loc === "relic") pushJobs(s, collect(s, "ENTER", i));
-  else if (i.space >= 0) noticeEnter(s, i);
+  pushJobs(s, enteredOnCall(s, i));
+}
+/** The lines a card's arrival by a Call sets off as it enters (calledInto): none for a Champion on the Entrance. */
+function enteredOnCall(s: GameState, i: Inst): Job[] {
+  if (i.loc === "relic") return collect(s, "ENTER", i);
+  return i.space >= 0 ? entering(s, i) : [];
+}
+
+/**
+ * A card was Called and is in play: its CALL lines and the lines its entering its Sector sets off, at one moment, so in
+ * one batch for the active explorer to order (owner, 2026-12-15: "Order them together"; rulebook p.8, p.13, p.19).
+ * One handler for every way a card is Called.
+ */
+export function called(s: GameState, body: Inst) {
+  pushJobs(s, [...collect(s, "CALL", body), ...enteredOnCall(s, body)]);
+}
+
+/** A card was moved by an effect: if it now stands in a different Sector, it enters it (noticeEnter). */
+export function changedSector(s: GameState, i: Inst, was: { k: unknown } | undefined) {
+  const now = sectorOf(s, i);
+  if (now && (!was || was.k !== now.k)) noticeEnter(s, i);
+}
+
+/**
+ * A card Action (Move, Attack, Activate, Swap Items, Warp) has resolved: the lines it sets off at that moment (an ATTACK
+ * line, an ENTER line where it arrived) and Imposing's damage, in one batch (imposingJobs; owner, 2026-12-15: "Order
+ * them together"). One handler for every kind of Action (trigger audit, 2026-12-15: Imposing was added by hand at six
+ * places).
+ */
+export function actionResolved(s: GameState, i: Inst, jobs: Job[] = []) {
+  pushJobs(s, [...jobs, ...imposingJobs(s, i)]);
 }
 
 /** A card arrived in a different Sector: its own ENTER lines, and the lines of Local Enemies that watch for it. */
 export function noticeEnter(s: GameState, i: Inst) {
-  pushJobs(s, [...collect(s, "ENTER", i), ...collect(s, "ENEMY_ENTERS", i)]);
+  pushJobs(s, entering(s, i));
+}
+/** The lines a card arriving in a Sector sets off (noticeEnter), for a handler that puts them in a larger batch. */
+export function entering(s: GameState, i: Inst): Job[] {
+  return [...collect(s, "ENTER", i), ...collect(s, "ENEMY_ENTERS", i)];
 }
 
 /** 3j: when set, counts each card line that triggers or is activated, as "cardId EVENT" (scripts/kernel-coverage.ts). */
@@ -48,6 +81,8 @@ export function job(s: GameState, owner: 0 | 1, cardId: string, event: Job["even
 export function collect(s: GameState, on: TriggerOn, subject: Inst, other?: Inst): Job[] {
   const out: Job[] = [];
   const take = (holder: Inst, target?: Inst) => {
+    // Most cards print no line for most events: skip them from their faces before listing their lines.
+    if (!wornTrigger(holder, on)) return;
     for (const x of lines(s, holder, "trigger")) {
       if (x.a.on !== on) continue;
       if (on === "LEVEL" && x.a.level != null && x.a.level !== holder.level) continue;
@@ -62,7 +97,8 @@ export function collect(s: GameState, on: TriggerOn, subject: Inst, other?: Inst
   };
   if (on === "ENEMY_ENTERS") {
     for (const l of s.inst) {
-      if (l.owner === subject.owner || !ON_BOARD.has(l.loc) || currentHearts(s, l) <= 0) continue;
+      // Only an Enemy whose face answers an Enemy entering, before its hearts and its place are worked out.
+      if (l.owner === subject.owner || !ON_BOARD.has(l.loc) || !wornTrigger(l, "ENEMY_ENTERS") || currentHearts(s, l) <= 0) continue;
       if (local(s, l, subject)) take(l, subject);
     }
   } else take(subject, other);

@@ -4,7 +4,7 @@ import { card } from "../data/cards.ts";
 import type { ChoiceOption, Effect, GameState, Inst, Pending } from "./types.ts";
 import { describeSpace, laneLength, sectorOf, sectorRules } from "./board.ts";
 import { heal } from "./combat.ts";
-import { calledInto, collectGear, drain, emit, job, noticeEnter, pushJobs } from "./events.ts";
+import { called, calledInto, changedSector, collectGear, drain, job, pushJobs } from "./events.ts";
 import { addGear, attachCost, discardGear, mayEquip, releaseBody, releaseGear, roomToEquip, roomToPack, utilityOf } from "./gear.ts";
 import { log, takeFromHand, unique } from "./query.ts";
 import { shuffle } from "./rng.ts";
@@ -105,8 +105,7 @@ export function resolveChoice(s: GameState, then: Pending["then"], value: string
       const was = sectorOf(s, mover);
       mover.space = to;
       log(s, `${ctx.by}: ${card(mover.cardId).name} is Warped beside ${card(ally.cardId).name}.`);
-      const now = sectorOf(s, mover);
-      if (now && (!was || was.k !== now.k)) noticeEnter(s, mover);
+      changedSector(s, mover, was);
       return;
     }
     case "toolaport-from": {
@@ -382,8 +381,7 @@ export function resolveChoice(s: GameState, then: Pending["then"], value: string
       const c = card(value);
       const body = spawn(s, value, pl.id, "party", Number(ctx.slot), { resting: false, ap: c.baseAP ?? 0, space: Number(ctx.space), level: 0 });
       log(s, `${pl.name} calls ${c.name} for free.`);
-      emit(s, "CALL", body);
-      calledInto(s, body);
+      called(s, body);
       return;
     }
     case "bottom": {

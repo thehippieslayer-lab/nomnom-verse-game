@@ -580,24 +580,6 @@
   isolation: isolate;
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 80%, transparent), inset -2px 0 0 color-mix(in srgb, var(--accent) 80%, transparent);
 }
-/* Every Sector after the first reaches up into the one before with a jagged pixel edge (public/board/seam.png, a
-   dithered ground line), so each pair of lands has its own transition. */
-.nn-land.nn-seamed {
-  -webkit-mask-image: url(/board/seam.png), linear-gradient(transparent calc(var(--seam) - 1px), #000 calc(var(--seam) - 1px));
-  -webkit-mask-size: auto var(--seam), 100% 100%;
-  -webkit-mask-repeat: repeat-x, no-repeat;
-  mask-image: url(/board/seam.png), linear-gradient(transparent calc(var(--seam) - 1px), #000 calc(var(--seam) - 1px));
-  mask-size: auto var(--seam), 100% 100%;
-  mask-repeat: repeat-x, no-repeat;
-}
-/* The line where a Sector's spaces begin: a dark groove with its region's colour under it. */
-.nn-land-edge {
-  position: absolute;
-  inset-inline: 0;
-  height: 3px;
-  background: linear-gradient(#0b0716 0 1px, var(--accent) 1px 2px, rgba(0, 0, 0, 0.5) 2px);
-  pointer-events: none;
-}
 .nn-land::before {
   content: "";
   position: absolute;
@@ -611,7 +593,6 @@
   image-rendering: pixelated;
 }
 /* On the far mat (turned round) the land is turned back upright. */
-.nn-land.nn-up::before { transform: rotate(180deg); }
 /* A drawn transition between two Sectors' lands: its strip is as wide as the backdrop a Lane shows, centred on it. */
 /* Its four frames stacked down the file, stepped through: rain and snow fall, water shimmers, arms sway. The frames are
    slid by a transform on a layer of their own (drawn once, moved by the GPU), not by background-position, which made
@@ -818,8 +799,8 @@
   gap: calc(3px / var(--nn-z, 1));
   padding-bottom: 18%;
   font-family: "Press Start 2P", monospace;
-  /* one size on screen, but never more than about a fifth of the card's width: far out they shrink with it */
-  font-size: min(calc(11px / var(--nn-z, 1)), 9cqw);
+  /* one size on screen, but never more than about a third of the card's width: far out they shrink with it (a fifth, 9cqw, made them 5.5px at the whole-board zoom on a 1600-wide screen; 2026-12-14) */
+  font-size: min(calc(11px / var(--nn-z, 1)), 15cqw);
   line-height: 1;
 }
 .nn-ls-b {
@@ -1014,3 +995,135 @@
 /* A piece's numbers floating beside its sprite on the board: no box, a hard black outline so they read on any land
    (owner, 2026-12-09). */
 .nn-float { text-shadow: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000, 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; }
+
+/* A Sector in its slot (Playmat SectorFace; owner, 2026-12-14): the whole face, with its name and rules drawn
+   readable over the printed ones. Sizes are shares of the slot's height (84 of the mat's pixels), so the words grow with
+   the zoom: about 15px on screen at half board on a 1600x900 screen. */
+.nn-sector { container-type: size; box-shadow: inset 0 0 0 1px #3a2f5e; }
+.nn-sector-ov {
+  font-family: "VT323", ui-monospace, monospace;
+  line-height: 1.02;
+  color: #f1ead8;
+  background: rgba(16, 11, 32, 0.9);
+  box-shadow: 0 0 0 1px #f2a541;
+  border-radius: 1.5cqh;
+  padding: 0.6cqh 1.6cqh;
+}
+/* Its name on up to two lines (batch 7: names were cut off, "The Dark and D..."). */
+.nn-sector-name {
+  font-size: 11cqh; color: #ffe14d; text-shadow: 1px 1px 0 #000;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal;
+}
+.nn-sector-rules { font-size: 10.5cqh; overflow: hidden; }
+.nn-sector-rules img { height: 1em !important; }
+/* Close enough to read the card's own print: the card alone. */
+.nn-zread .nn-sector-ov { display: none; }
+.nn-sector-pin {
+  position: absolute;
+  width: 3.4cqh;
+  height: 5cqh;
+  translate: 0 -50%;
+  border-radius: 1cqh;
+  box-shadow: 0 0 0 1px #0b0716, 0 0 3px rgba(255, 255, 255, 0.35);
+}
+/* On the one-row board the pins stand on the card's top and bottom edges, pointing at the paths. */
+.nn-sector-pin-end { width: 9cqh; height: 6cqh; translate: -50% 0; border-radius: 1.5cqh; }
+/* A path's land on the one-row board: the Sector's backdrop and path, drawn for an upright Lane, turned a quarter so
+   the path runs the way its Party walks (nn-land-l: right to left). */
+.nn-land-h { container-type: size; overflow: hidden; }
+.nn-land-h::before {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  translate: -50% -50%;
+  rotate: 90deg;
+}
+.nn-land-h.nn-land-l::before { rotate: -90deg; }
+/* The art at the paths' one scale (rowLayout ART): across the path its middle columns, along it from the land's start,
+   repeated; so the drawn joins lie on it at the same scale. */
+.nn-land-h::before {
+  background:
+    var(--path) center top / var(--art-w) var(--art-h) repeat-y,
+    linear-gradient(180deg, rgba(8, 6, 20, 0.35), rgba(8, 6, 20, 0.55)),
+    var(--land) center top / var(--art-w) var(--art-h) repeat-y,
+    var(--rail-bg);
+}
+/* Whose card slot it is on the one-row board, where both explorers' cards share each edge. */
+/* Batch 7 (owner, 2026-12-15): an empty slot on the one-row board is a thin dashed outline in its owner's colour, its
+   name readable (14px); a card in it covers it. */
+.nn-rowboard .nn-socket {
+  clip-path: none;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+  border: 1px dashed rgba(170, 160, 220, 0.4);
+  border-radius: 6px;
+}
+.nn-rowboard .nn-socket-near { border-color: rgba(106, 176, 240, 0.5); }
+.nn-rowboard .nn-socket-far { border-color: rgba(240, 106, 120, 0.5); }
+.nn-rowboard .nn-socket-plate {
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: rgba(246, 238, 221, 0.75);
+  background: none;
+  box-shadow: none;
+  clip-path: none;
+  padding: 0;
+  opacity: 1;
+}
+.nn-rowboard .nn-socket-near .nn-socket-plate { color: rgba(170, 210, 250, 0.8); }
+.nn-rowboard .nn-socket-far .nn-socket-plate { color: rgba(250, 180, 190, 0.8); }
+/* The whole board at once (zoom FULL; owner, 2026-12-14: "full board zoom need to be readable"): a card in play's plate
+   keeps only what its face and its number badges do not show, large: its level, its state (REST, STUN, DIG) and its
+   genes as icons. Its name is on the face and the pop-up; its hearts, Power and AP are the badges beside the card. */
+.nn-zfull .nn-stat { justify-content: flex-start; gap: 2px; }
+.nn-zfull .nn-stat-nums { display: none; }
+/* Batch 7 (owner, 2026-12-15): its name on a strip, so a card in play can be named at the whole-board zoom; cut to fit
+   with an ellipsis, never shortened by hand. Sizes in screen pixels: at FULL the board is drawn about 1:1. */
+.nn-zfull .nn-stat-head { gap: 3px; }
+.nn-zfull .nn-stat-name { font-family: "VT323", ui-monospace, monospace; font-size: 15px !important; line-height: 1; padding: 1px 3px 0; }
+.nn-zfull .nn-stat-head .nn-stat-lvl, .nn-zfull .nn-stat-head .nn-stat-tag { display: none; }
+.nn-cardtags { display: none; }
+.nn-zfull .nn-cardtags { position: absolute; top: 2px; right: 2px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none; }
+.nn-zfull .nn-cardtags > span { font-family: "VT323", ui-monospace, monospace; font-size: 14px; line-height: 1; padding: 1px 3px 0; }
+.nn-zfull .nn-stat-genes { justify-content: center; gap: 4%; }
+.nn-zfull .nn-stat-genes > span > span { display: none; }
+.nn-zfull .nn-stat-genes img { width: 18cqw !important; }
+.nn-zfull .nn-nogenes { display: none; }
+
+/* A piece's tag under its feet at the whole-board zoom (Playmat Marker): its name cut to fit, Power, hearts. The
+   floating numbers beside the sprite take its place at HALF and LANE, where they read. */
+.nn-tag { display: none; }
+.nn-tagstack { display: none; }
+.nn-zfull .nn-tagstack { position: absolute; left: 50%; translate: -50% 0; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 1px; pointer-events: none; }
+.nn-zfull .nn-tagstack-down { top: calc(100% + 2px); }
+.nn-zfull .nn-tagstack-up { bottom: calc(100% + 2px); flex-direction: column-reverse; }
+.nn-zfull .nn-tag-under { position: absolute; top: calc(100% + 1px); left: 50%; translate: -50% 0; z-index: 3; }
+.nn-zfull .nn-tag-row2 { top: calc(100% + 16px); }
+.nn-zfull .nn-tag {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 14px;
+  line-height: 1;
+  color: #f4ead2;
+  padding: 1px 3px 0;
+  background: rgba(11, 7, 22, 0.88);
+  border-radius: 2px;
+}
+.nn-zfull .nn-float { display: none; }
+.nn-tag-near { box-shadow: inset 2px 0 0 #6ab0f0; }
+.nn-tag-far { box-shadow: inset 2px 0 0 #f06a78; }
+.nn-tag-name { max-width: 6.5em; overflow: hidden; text-overflow: ellipsis; }
+.nn-tag-tight .nn-tag-name { max-width: 3.5em; }
+
+/* A card standing tall on a packed edge (rowLayout plates; owner, 2026-12-15: "give the empty slot room to filled
+   cards"): its plate beside it, a column (name, numbers, genes), each line wrapping in the narrow width. */
+.nn-stat-side { padding: 4px 3px; gap: 4px; }
+.nn-stat-side .nn-stat-head, .nn-stat-side .nn-stat-nums, .nn-stat-side .nn-stat-genes { flex-wrap: wrap; row-gap: 3px; }
+.nn-stat-side .nn-stat-name { flex-basis: 100%; }
+.nn-stat-side .nn-stat-nums > .ml-auto { margin-left: 0; }

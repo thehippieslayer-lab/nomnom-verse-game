@@ -21,3 +21,11 @@ docs/nomnom/graph/graph.json
 electron/app/
 release/
 storybook-static/
+
+# song renders (scripts/songs-render.mjs)
+.renders/
+
+# Sound Studio desktop: the app folder, installers and generated builder config
+tools/sound-studio/desktop/app/
+tools/sound-studio/desktop/out/
+tools/sound-studio/desktop/builder.json

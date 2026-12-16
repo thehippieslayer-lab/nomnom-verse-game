@@ -1,3 +1,5 @@
+import { CARD_BY_ID } from "../../../data/cards.ts";
+
 /**
  * How each character attacks and falls (owner, 2026-12-05: "attack and death animations based on each card, give each
  * card a unique attack animation based on the character; Bosses should have a special attack sound, e.g. Big Daddy
@@ -30,7 +32,9 @@ export type DeathKind = "shatter" | "poof" | "ghost" | "wilt" | "explode" | "spl
 export type BossSound = "battleship" | "rex" | "kaiju" | "plant" | "tree" | "swarm";
 
 /** `blast`: the Attack ends in an explosion on the target (owner, 2026-12-05: Zoe, Alpha Bugadon). */
-export type AttackStyle = { kind: AttackKind; color: string; death: DeathKind; boss?: BossSound; blast?: boolean; token?: string; hue?: number };
+/** `ranged`: the card's face gives it range (the Long Range gene), so its Attack may fly across the board; set from the
+ * card's genes in `attackStyle`, never by hand. */
+export type AttackStyle = { kind: AttackKind; color: string; death: DeathKind; boss?: BossSound; blast?: boolean; token?: string; hue?: number; ranged?: boolean };
 
 const S = (kind: AttackKind, color: string, death: DeathKind = "shatter", boss?: BossSound): AttackStyle => ({ kind, color, death, ...(boss ? { boss } : {}) });
 
@@ -39,23 +43,23 @@ const BY_NUMBER: Record<number, AttackStyle> = {
   1: S("chainsaw", "#7aff4a"), // Ralph Branch: his chainsaw sword (green blades, art)
   2: S("punch", "#ff3b3b"), // Mugi: the armoured suit's fists
   3: S("zap", "#c6ff3a"), // Amos Saurus: crackling energy
-  4: S("sting", "#e0e6ff"), // Vincen: thrown blades
+  4: S("sting", "#e0e6ff"), // Vincen: a blade jab, up close (no range on his face)
   5: S("punch", "#ffd34a"), // Leroy: a brawler's blow
   6: { ...S("rocket", "#ff9a3c"), blast: true }, // Zoe Branch: her rocket launcher, and the target blows up
   7: S("shot", "#d77bff"), // Kaya: thrown rock crystals
   8: S("magic", "#b04aff"), // Belmonti: a conjurer's tricks
   9: S("tackle", "#ff9a3c"), // Chikinhead: a flying kick
   10: S("bite", "#ff6a9a", "splash"), // Gordon Bleu: a fishdon's jaws
-  11: S("shot", "#ffffff"), // Udoni: kitchen tools thrown
+  11: S("slash", "#ffffff"), // Udoni: a chef's cleaver, up close (no range on her face)
   12: S("punch", "#c08a4a", "explode"), // Ziegler: robot arms
-  13: S("wave", "#ff6ad5", "splash"), // Zara Deena: bubbles
+  13: S("magic", "#ff6ad5", "splash"), // Zara Deena: the crystal ball's glow, up close
   14: S("bite", "#9fd0ff"), // Waggz
   15: S("bite", "#ffe9f0"), // Lenny: the snake strikes
   16: S("bite", "#ff4a6a", "wilt", "plant"), // Lily, a Boss: the flower's jaws
   17: S("bite", "#ffb38a", "explode", "rex"), // Asterex, a Boss: the king dino
   18: S("shot", "#ff3b3b", "explode", "battleship"), // Big Daddy Battleship, a Boss: its guns, its roar, its fog horn
   19: S("zap", "#4aa8ff", "explode", "kaiju"), // King Regulos, a Boss: blue lightning
-  20: S("magic", "#ffe68a", "wilt", "tree"), // The Dawn Tree, a Boss: the light of the tree
+  20: S("quake", "#ffe68a", "wilt", "tree"), // The Dawn Tree, a Boss: roots bursting up under the target
   21: S("sting", "#ff3b3b", "shatter", "swarm"), // Alpha Horned Fly, a Boss: the swarm
   22: S("slash", "#ffd34a"), // Dawntree Guardian: the little knight's sword
   23: S("quake", "#6a8aff"), // Peanut the Runt: his club
@@ -72,8 +76,8 @@ const BY_NUMBER: Record<number, AttackStyle> = {
   34: S("wave", "#3ab0ff", "splash"), // Tsunomigator: a tidal wave
   35: S("tackle", "#aef0ff", "splash"), // Power Porpoise
   36: S("punch", "#ff2b2b"), // Kangoroh: a boxer
-  37: S("zap", "#dfff3a"), // Voltaraptor
-  38: S("tackle", "#ff4a4a"), // Tankylosaurus: the shell
+  37: S("zap", "#dfff3a"), // Voltaraptor: an electric dinosaur (owner, 2026-12-05), its lightning up close
+  38: { ...S("shot", "#ff4a4a"), blast: true }, // Tankylosaurus: Long Range and Volley from Above, its shells burst on the target
   39: S("slash", "#c0c0c0"), // Scytheratops: the scythe horn
   40: S("bite", "#b9a6ff", "bomb"), // Bugadon: they "detonate when threatened" (lore); a KO is a bomb in the Sector
   41: S("quake", "#c0d8ff"), // Hammerdactyl: the hammer head
@@ -100,7 +104,7 @@ const BY_NUMBER: Record<number, AttackStyle> = {
   62: S("sting", "#ffcf8a"), // Horned Fly
   63: S("zap", "#c0e8ff"), // Vox
   64: S("wail", "#ff6ab0", "ghost"), // Smandergeist
-  65: S("frost", "#8ac8ff"), // Blitzen
+  65: S("tackle", "#8ac8ff"), // Blitzen: a reindeer's antler charge
   66: S("slash", "#ffe68a"), // Catana
   67: S("bite", "#ffb03a"), // Kittersnat
   68: S("zap", "#6ad0ff"), // Elecko
@@ -112,8 +116,8 @@ const BY_NUMBER: Record<number, AttackStyle> = {
   133: S("magic", "#b08aff", "splash"), // Cathulhu
   134: S("sonic", "#4ad8ff"), // Amplicat: its speaker
   135: S("bite", "#ffd34a"), // Rio
-  136: S("beam", "#9a6aff", "explode"), // Roland-1
-  137: S("shot", "#6ad8ff", "splash"), // Mako
+  136: S("punch", "#9a6aff", "explode"), // Roland-1: his robot arm (no range on his face)
+  137: S("bite", "#6ad8ff", "splash"), // Mako: a shark's jaws
   138: S("tackle", "#d8b8a0"), // Rocksnout
   139: S("magic", "#ff4a4a", "wilt"), // Shrompy
   140: { ...S("quake", "#b9a6ff", "bomb"), blast: true }, // Alpha Bugadon: its Attack explodes; its KO is a bomb
@@ -248,10 +252,17 @@ const num = (cardId: string) => Number(/ks-bs-(\d+)/.exec(cardId)?.[1] ?? 0);
 /** The attack style of a card (a plain one for a card without its own). */
 export function attackStyle(cardId: string): AttackStyle {
   const n = num(cardId);
-  const st = BY_NUMBER[n] ?? S("tackle", "#ffffff");
+  const st = { ...(BY_NUMBER[n] ?? S("tackle", "#ffffff")), ranged: RANGED.has(n) };
   const t = TOKENS[ALT_OF[n] ?? n];
   return t ? { ...st, ...(typeof t === "string" ? { token: t } : { token: t[0], hue: t[1] }) } : st;
 }
+
+/** The cards whose face gives them range (the Long Range gene), worked out once from the card data. */
+const RANGED = new Set(
+  Object.values(CARD_BY_ID)
+    .filter((c) => c.genetics?.includes("long-range"))
+    .map((c) => num(c.id)),
+);
 
 /** A small, steady pitch shift for each card (0.85 to 1.2), so no two sound quite alike. */
 export function pitchOf(cardId: string): number {

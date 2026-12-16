@@ -9,7 +9,7 @@ import { IN_PLAY, hasKeyword, printsKeyword } from "./stats.ts";
 import { discardGear, releaseBody } from "./gear.ts";
 import { type GameState, type Inst } from "./types.ts";
 import { askDefenseOrder } from "./choices.ts";
-import { collect, emit, imposingJobs, pushJobs } from "./events.ts";
+import { actionResolved, collect, emit, pushJobs } from "./events.ts";
 import { ON_BOARD, currentHearts, genesOf, lines, log, powerOf, roll, sameName } from "./query.ts";
 import { reflexInRange } from "./reach.ts";
 import { endCombat, ko, koMany } from "./turn.ts";
@@ -97,7 +97,7 @@ export function advanceCombat(s: GameState) {
     // a line that needs the target finds none and does nothing.
     cbt.step = "attack_trig";
     log(s, "ATTACK trigger window.");
-    if (currentHearts(s, atk) > 0) pushJobs(s, [...collect(s, "ATTACK", atk), ...imposingJobs(s, atk)]);
+    if (currentHearts(s, atk) > 0) actionResolved(s, atk, collect(s, "ATTACK", atk));
     return;
   }
   if (!atk || !def) {
@@ -230,5 +230,5 @@ export function advanceCombat(s: GameState) {
 
 export function runAttackTrig(s: GameState, atk: Inst, def: Inst) {
   // The Attack has resolved: its ATTACK lines, and Imposing's damage, in one batch.
-  pushJobs(s, [...collect(s, "ATTACK", atk, def), ...imposingJobs(s, atk)]);
+  actionResolved(s, atk, collect(s, "ATTACK", atk, def));
 }

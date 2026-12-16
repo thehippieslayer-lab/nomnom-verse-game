@@ -28,14 +28,15 @@ export type Command =
   | "ability1"
   | "ability2"
   | "ability3"
-  | "ability4";
+  | "ability4"
+  | "cards";
 
 /** What each command is called in the menu, in the order the menu lists them. */
 export const COMMANDS: { id: Command; name: string }[] = [
-  { id: "up", name: "Up (menus and the screen; a moving card steps up)" },
-  { id: "down", name: "Down (menus and the screen; a moving card steps down)" },
-  { id: "left", name: "Left (the screen; the previous target)" },
-  { id: "right", name: "Right (the screen; the next target)" },
+  { id: "up", name: "Up (menus and the screen)" },
+  { id: "down", name: "Down (menus and the screen)" },
+  { id: "left", name: "Left (the screen; the previous target; a moving card steps left)" },
+  { id: "right", name: "Right (the screen; the next target; a moving card steps right)" },
   { id: "confirm", name: "Choose" },
   { id: "move", name: "Move (the selected card)" },
   { id: "attack", name: "Attack (the selected card)" },
@@ -52,6 +53,7 @@ export const COMMANDS: { id: Command; name: string }[] = [
   { id: "endPhase", name: "End the phase" },
   { id: "look", name: "Read the card under the cursor" },
   { id: "area", name: "Jump to the next area: your hand, your field, the Sectors, their field" },
+  { id: "cards", name: "All your cards at once (open and close)" },
 ];
 
 export type Bindings = { keys: Record<Command, string[]>; pad: Record<Command, number[]> };
@@ -79,6 +81,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     ability2: ["2"],
     ability3: ["3"],
     ability4: ["4"],
+    cards: ["tab"],
   },
   pad: {
     up: [12],
@@ -101,6 +104,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     ability2: [],
     ability3: [],
     ability4: [],
+    cards: [],
   },
 };
 
