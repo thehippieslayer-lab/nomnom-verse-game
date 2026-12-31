@@ -6,17 +6,18 @@ import { shuffle } from "./rng.ts";
 import { bump, endAttack, rested } from "./effects.ts";
 import { MAX_DP_IN_PLAY, MAX_XP, STARTING_HAND, type GameAction, type GameState, type Inst } from "./types.ts";
 import { answer, ask, askBottom, askOverUtility } from "./choices.ts";
-import { advanceCombat } from "./combat.ts";
+import { advanceCombat, ko, koMany } from "./combat.ts";
 import { actionResolved, called, collectGear, emit, entering, job, pushJobs } from "./events.ts";
 import { addGear, attachCost, leaveBoard, syncMaxDp, releasable, releaseBody, releaseGear, returnToHand, transformDp } from "./gear.ts";
 import { getLegalActions, moveSpaces, movesTaken, offered } from "./legal.ts";
 import { boardEvents, note } from "./journal.ts";
 import { hasKeyword, heartsMayFall, moveAt, readOnly } from "./stats.ts";
-import { activateLine, callSpaces, clone, currentHearts, defOf, genesOf, isChampion, isPathfinder, log, mustInst, rival, roll, takeFromHand, warpLine } from "./query.ts";
-import { afterResponse, cancelledOnDeclare, declare, handTo, openWindow, passWindow, resolveDeclared, resolveResponses } from "./respond.ts";
+import { activateLine, callSpaces, clone, currentHearts, defOf, genesOf, isChampion, isPathfinder, log, mustInst, rival, roll, takeFromHand, warpLine, sectorOnceKey } from "./query.ts";
+import { afterResponse, cancelledOnDeclare, declare, openWindow, passWindow, resolveDeclared, resolveResponses } from "./respond.ts";
 import { draw, spawn } from "./setup.ts";
 import { nomsterOn } from "./reach.ts";
-import { advance, checkWin, ko, koMany, startOfTurn } from "./turn.ts";
+import { advance, checkWin, startOfTurn } from "./turn.ts";
+import { handTo } from "./primitives.ts";
 
 export function applyAction(s: GameState, a: GameAction): GameState {
   if (!offered.get(s)?.has(a)) {
@@ -515,12 +516,6 @@ export function run(s: GameState, a: GameAction) {
     }
   }
 }
-
-/** The counter behind a Sector's "Once per game" line, for one explorer. */
-export function sectorOnceKey(owner: 0 | 1, index: number, who: 0 | 1, once: "game" | "turn" = "game"): string {
-  return `${once}:sector:${owner}:${index}:${who}`;
-}
-
 
 /**
  * "Disabling Digger stops Digging" (p.23): a stun, Disable Genetics, or a Sector that says "Disable Digger while

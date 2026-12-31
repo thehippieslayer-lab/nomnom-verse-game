@@ -17,7 +17,7 @@
 import { bossSpace, sectorOf, sectorsApart } from "./board.ts";
 import { Kernel } from "./kernel.ts";
 import { card, CARDS } from "../data/cards.ts";
-import { currentHearts, genesOf, isChampion, powerOf, rival } from "./query.ts";
+import { currentHearts, genesOf, isChampion, logCount, powerOf, rival } from "./query.ts";
 import { canHit, reflexInRange, targets } from "./reach.ts";
 import { readOnly, stat } from "./stats.ts";
 import { PARTY_SLOTS, type GameAction, type GameState, type Inst } from "./types.ts";
@@ -930,7 +930,7 @@ export function mind(s: GameState, me: 0 | 1): GameState {
     // Shuffled with the AI's own dice (never the real order): a draw in a play-forward is a fair pick of what is left.
     // (Sorted, every draw was the first card by number, Ralph Branch: draws looked like free Champions.)
     const deck = deckContents(s, me);
-    const rng = rngFrom((s.turn * 2654435761) ^ (s.log.length * 40503) ^ (me + 7));
+    const rng = rngFrom((s.turn * 2654435761) ^ (logCount(s) * 40503) ^ (me + 7));
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       [deck[i], deck[j]] = [deck[j]!, deck[i]!];
@@ -948,7 +948,7 @@ export function scoreActions(s: GameState, legal = Kernel.legal(s)): { action: G
   deckStyle = [styleOf(v0, 0), styleOf(v0, 1)];
   // Everything it weighs comes from its view. The view hides the seed; its dice are its own.
   const v = mind(s, me);
-  const rng = rngFrom((s.turn * 7919) ^ (s.log.length * 104729) ^ (me + 1));
+  const rng = rngFrom((s.turn * 7919) ^ (logCount(s) * 104729) ^ (me + 1));
   v.seed = Math.floor(rng() * 2 ** 31);
   // The actions are the real state's; the view offers the same ones to `me`.
   return scored(v, legal, me, 1, rng).sort((a, b) => b.score - a.score);
@@ -974,7 +974,7 @@ function quick(s: GameState): GameAction | null {
   // Both sides as A1 really plays (TUNE.smartReply): its two-step plans and its dice weighed, so Hard tests a move
   // against the reply it will meet, not a weaker one (owner, 2026-12-11: Hard "needs to be smarter than normal, not just
   // braver ... able to out play normal"). Off: one move deep, one roll.
-  if (TUNE.smartReply && MAIN.has(s.phase) && quiet(s)) return best(s, legal, decider(s), 0, rngFrom(s.seed ^ (s.log.length * 2654435761))).action;
+  if (TUNE.smartReply && MAIN.has(s.phase) && quiet(s)) return best(s, legal, decider(s), 0, rngFrom(s.seed ^ (logCount(s) * 2654435761))).action;
   return best(s, legal, decider(s), 0, null).action;
 }
 
@@ -1077,7 +1077,7 @@ function hardChoice(s: GameState, budgetMs = 900, width = 4): HardOut {
   const ranked = scoreActions(s, legal);
   const top: { action: GameAction; score: number; then?: GameAction; plan?: GameAction[]; sum: number; n: number }[] = ranked.slice(0, width).map((r) => ({ ...r, sum: 0, n: 0 }));
   const v = mind(s, me);
-  const rng = rngFrom((s.turn * 31337) ^ (s.log.length * 7919) ^ 0x2a);
+  const rng = rngFrom((s.turn * 31337) ^ (logCount(s) * 7919) ^ 0x2a);
   const t0 = now();
   // The five-move plans (TUNE.plan5): A1's candidates carry the plan that starts with them; the best plan's first move
   // joins them when A1 did not rank it.

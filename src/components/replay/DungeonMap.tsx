@@ -21,6 +21,7 @@ import { attackStyle } from "@/components/game/table/attackFx";
 import SIZES from "@/data/pixel/sizes.json";
 import PATHS_DRAWN from "@/data/paths.json";
 import TRANSITIONS from "@/data/transitions.json";
+import { JOIN_MID, JOIN_ROWS } from "@/components/game/rowLayout";
 import { primaryOfSynergy } from "@/data/regions";
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ReplayClock } from "./clock";
@@ -43,7 +44,7 @@ function geoOf(roomH: number, end: number): Geo {
 const SPRITE = 44;
 /** The Sectors whose road is drawn for the board (scripts/pixel-draw/paths.py). */
 const PATHS = new Set<number>(PATHS_DRAWN);
-/** The drawn joins between two Sectors' roads, "<upper>-<lower>" as the board stands them (scripts/pixel-draw/transitions.py). */
+/** The drawn joins between two Sectors' roads, "<upper>-<lower>" as the board stands them (scripts/pixel-draw/joins.py). */
 const JOINS = new Set<string>(TRANSITIONS);
 /** A Sector card's number (108-130), 0 for a face-down one. */
 function sectorNo(cardId: string): number {
@@ -304,7 +305,8 @@ export function DungeonMap({ state: s, prev, did, speed }: { state: GameState; p
         {rs.slice(1).map((r, j) => {
           const a = sectorNo(rs[j]!.cardId);
           const b = sectorNo(r.cardId);
-          if (!a || !b || !PATHS.has(a) || !PATHS.has(b)) return null;
+          // Two rooms of the same Sector have no join here (the <n>-<n> strips are the board's own seams).
+          if (!a || !b || a === b || !PATHS.has(a) || !PATHS.has(b)) return null;
           const cw = JOINS.has(`${b}-${a}`);
           const key = cw ? `${b}-${a}` : `${a}-${b}`;
           if (!JOINS.has(key)) return null;
@@ -315,11 +317,11 @@ export function DungeonMap({ state: s, prev, did, speed }: { state: GameState; p
             return (
               <g key={`${j}-${lane}`} transform={`translate(${r.x} ${cy}) rotate(${cw ? 90 : -90})`}>
                 <clipPath id={clip}>
-                  <rect x={-100 * k} y={-20 * k} width={200 * k} height={56 * k} />
+                  <rect x={-100 * k} y={-JOIN_MID * k} width={200 * k} height={JOIN_ROWS * k} />
                 </clipPath>
                 <g clipPath={`url(#${clip})`}>
-                  <image href={`/board/trans/${key}.png`} x={-156 * k} y={-20 * k} width={312 * k} height={224 * k} preserveAspectRatio="none"
-                    className="nn-px-join" style={{ imageRendering: "pixelated", ["--jf" as string]: `${-224 * k}px` }} />
+                  <image href={`/board/trans/${key}.png`} x={-156 * k} y={-JOIN_MID * k} width={312 * k} height={JOIN_ROWS * 4 * k} preserveAspectRatio="none"
+                    className="nn-px-join" style={{ imageRendering: "pixelated", ["--jf" as string]: `${-JOIN_ROWS * 4 * k}px` }} />
                 </g>
               </g>
             );

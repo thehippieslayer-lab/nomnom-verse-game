@@ -5,20 +5,17 @@ import { describeSpace, laneLength, laneOf, laneSectors, local, sameSector, sect
 import { shuffle } from "./rng.ts";
 import { addEffect } from "./effects.ts";
 import { canBeStunned } from "./replace.ts";
-import { carried, fits, hasKeyword, ignoresRegional, inReach, isType, printsKeyword, sectorSynergy, synergies } from "./stats.ts";
+import { carried, fits, hasKeyword, ignoresRegional, inReach, isType, printsKeyword, sectorSynergy, synergies, moveAt } from "./stats.ts";
 import { MAX_XP, NOMSTER_SLOTS, type ChoiceOption, type Effect, type GearRole, type GameState, type Inst, type Job, type Player } from "./types.ts";
 import { ask, askDiscard, askResearch, askReturnOrder } from "./choices.ts";
-import { applyDamage, heal } from "./combat.ts";
-import { calledInto, changedSector, emit, noticeEnter } from "./events.ts";
+import { applyDamage, heal, endCombat, ko, koMany } from "./combat.ts";
+import { calledInto, changedSector, emit, noticeEnter, entering, collect, pushJobs, drain, actionResolved } from "./events.ts";
 import { addGear, attachCost, mayEquip, releaseBody, releaseGear, returnToHand, roomForCompanion, roomToEquip, roomToPack } from "./gear.ts";
-import { pickPool } from "./legal.ts";
-import { ON_BOARD, callSpaces, clone, currentHearts, defOf, freeNomsterSpaces, hasBody, isPathfinder, keyTaken, log, otherLocals, rival, roll, sameName, unique } from "./query.ts";
-import { handTo, walk } from "./respond.ts";
+import { ON_BOARD, callSpaces, clone, currentHearts, defOf, freeNomsterSpaces, hasBody, isPathfinder, keyTaken, log, otherLocals, rival, roll, sameName, unique, pickPool } from "./query.ts";
 import { note } from "./journal.ts";
-import { targets } from "./reach.ts";
+import { targets, nomsterOn } from "./reach.ts";
 import { bump, count, hasFlag } from "./effects.ts";
 import { draw, spawn } from "./setup.ts";
-import { endCombat, ko, koMany } from "./turn.ts";
 
 /**
  * "Foods will Heal 2X hearts": 2 for the Sector that says so, times 2 for each Relic within reach that does.
@@ -696,4 +693,63 @@ export function callBody(s: GameState, who: 0 | 1, id: string, from: "deck" | "d
   // Owner ruling 2026-12-02: a card a Search and Call brings does not trigger its own CALL line (Bugadon does not
   // chain); it does enter its Sector.
   calledInto(s, body);
+}
+
+/** Give the turn to `who`, now or once the waiting decisions are answered. */
+export function handTo(s: GameState, who: 0 | 1): void {
+  if (s.queue.length) s.queueResume = who;
+  else s.active = who;
+}
+
+/**
+ * A Move, walked one space at a time (owner rulings 2026-12-06: "steps happen one at a time like walking"; "the first
+ * step in is considered entering"). Before each step the card's move is read where it stands (a Sector's move change
+ * holds from the step that enters it); each Enemy walked past is Passed. On the first step into a new Sector the walk
+ * stops there while that Sector's ENTER lines resolve (Traccoon's AOE, an Enemy Purreocelium or Yokey), then a
+ * `walk-on` job carries it on toward `dest`, if it is still in play and has move left. `steps`: spent so far.
+ */
+export function walk(s: GameState, i: Inst, dest: number, steps: number, start = i.space < 0 ? -1 : i.space, given?: number): void {
+  const dir = dest > (i.space < 0 ? -1 : i.space) ? 1 : -1;
+  let moved = false;
+  // The move this Move has, fixed where it started (owner ruling 2026-12-11: a Sector's move bonus applies from the
+  // Sector the Move leaves, for one long Move; entering another Sector on the way does not change it).
+  const allow = given ?? (s.moving === i.id && s.moveAllow !== undefined ? s.moveAllow : moveAt(s, i, i.space));
+  let last: Job[] = [];
+  // A move held at 0 by an effect (Purreocelium: "reduce their move to 0 until the end of turn", an ENTER line that a
+  // card passing through sets off) still stops the walk: that is not a Sector's move bonus.
+  while (i.space !== dest && steps < allow && !hasFlag(s, i, "move-zero") && currentHearts(s, i) > 0) {
+    const from = sectorOf(s, i)?.k;
+    const was = i.space < 0 ? -1 : i.space;
+    const next = was + dir;
+    // "Whenever this card passes an Enemy": an Enemy on the space it steps off and past.
+    const passed = s.inst.filter((b) => b.owner !== i.owner && (b.loc === "nomster" || b.loc === "party") && laneOf(b) === laneOf(i) && currentHearts(s, b) > 0 && b.space === was && was !== start);
+    i.space = next;
+    steps++;
+    moved = true;
+    // What this step sets off, at one moment, in one batch (owner, 2026-12-15: "Order them together"): the PASS lines
+    // for every Enemy stepped past, and the ENTER lines of a Sector stepped into.
+    const now = sectorOf(s, i)?.k;
+    const entered = now !== undefined && now !== from;
+    const enters = entered ? entering(s, i) : [];
+    const stepJobs = [...passed.flatMap((b) => collect(s, "PASS", i, b)), ...enters];
+    if (enters.length && i.space !== dest) {
+      log(s, `${card(i.cardId).name} walks into ${describeSpace(s, laneOf(i), i.space)}.`);
+      pushJobs(s, stepJobs);
+      const on: Job = { id: `j${s.nextInst++}`, owner: i.owner, cardId: i.cardId, event: "MOVE", self: i.id, at: { ...i }, effects: [{ do: "walk-on", dest, steps, start, allow }], batch: s.nextInst++, ordered: true, started: true };
+      s.stack.push(on);
+      drain(s);
+      return;
+    }
+    // The last step's lines come with the Move's own resolving (Imposing) below; any other step's resolve now, before
+    // the next step (a PASS line may stop the walk).
+    if (i.space === dest || steps >= allow) last = stepJobs;
+    else pushJobs(s, stepJobs);
+  }
+  // Cut short on a space another of its explorer's Nomsters holds (Nomsters never share a space): it stops on the last
+  // free space it walked through instead (a reading, 2026-12-06).
+  if (i.loc === "nomster" && i.space !== dest) {
+    while (i.space !== start && nomsterOn(s, i.owner, i.space, i.id)) i.space -= dir;
+  }
+  if (moved) log(s, `${card(i.cardId).name} moves to ${describeSpace(s, laneOf(i), i.space)}${i.space !== dest ? " and can go no further" : ""}.`);
+  actionResolved(s, i, last);
 }

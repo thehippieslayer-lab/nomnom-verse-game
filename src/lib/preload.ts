@@ -88,7 +88,8 @@ export function preloadMatch(s: GameState) {
     if (c?.type === "sector" && n >= 108 && n <= 130) sectors.add(n);
   }
   const joins: string[] = [];
-  for (const a of sectors) for (const b of sectors) if (a !== b) joins.push(`/board/trans/${a}-${b}.png`);
+  // Each pair's join, and each land's own seam (<n>-<n>, drawn wherever its art repeats).
+  for (const a of sectors) for (const b of sectors) joins.push(`/board/trans/${a}-${b}.png`);
   preload(
     cards.flatMap((c) => (c ? [pixelSprite(c), cardImage(c, "md")] : [])).filter((u): u is string => !!u),
     true,

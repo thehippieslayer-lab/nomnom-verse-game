@@ -6,7 +6,7 @@
  * Bindings: a key (KeyboardEvent.key, lower case) or a controller button (the standard gamepad layout's index) per
  * command, kept on this device; the menu edits them (`saveBindings`).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 export type Command =
   | "up"
@@ -144,6 +144,25 @@ export function commandsOfPad(b: Bindings, now: boolean[], before: boolean[]): C
   return out;
 }
 
+/** What the person last used: the keyboard, or a controller. The caps and hints show that device's names (Keys.tsx). */
+export type Device = "keys" | "pad";
+let device: Device = "keys";
+const deviceWatchers = new Set<() => void>();
+/** Note the device a command came from; the caps redraw only when it changes. */
+export function usedDevice(d: Device): void {
+  if (d === device) return;
+  device = d;
+  for (const w of deviceWatchers) w();
+}
+/** The device last used, live. */
+export function useDevice(): Device {
+  return useSyncExternalStore(
+    (w) => (deviceWatchers.add(w), () => void deviceWatchers.delete(w)),
+    () => device,
+    () => "keys" as Device,
+  );
+}
+
 /**
  * Listen for commands while `on`. One keydown listener; a controller is read once a frame only while one is
  * connected. A held d-pad direction repeats after 0.35 s, every 0.12 s.
@@ -161,6 +180,7 @@ export function useCommands(on: boolean, handle: (c: Command, e?: KeyboardEvent)
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const c = commandOfKey(b, e);
       if (!c) return;
+      usedDevice("keys");
       if (latest.current(c, e) !== false) e.preventDefault();
     };
     let frame = 0;
@@ -173,7 +193,10 @@ export function useCommands(on: boolean, handle: (c: Command, e?: KeyboardEvent)
         return;
       }
       const now = pad.buttons.map((x) => x.pressed);
-      for (const c of commandsOfPad(b, now, before)) latest.current(c);
+      for (const c of commandsOfPad(b, now, before)) {
+        usedDevice("pad");
+        latest.current(c);
+      }
       // A held direction repeats.
       for (const i of [12, 13, 14, 15]) {
         if (!now[i]) held.delete(i);
@@ -297,4 +320,49 @@ export function nextArea(from: Area | null, has: (a: Area) => boolean): Area | n
     if (has(a)) return a;
   }
   return null;
+}
+
+/** What the person at the table is doing, for the key hints (Keys.tsx). */
+export type HintMode = "waiting" | "decision" | "peek" | "moving" | "target" | "menu" | "idle";
+
+/** A controller button as a cap reads: short, the d-pad as "D" and its arrow, the sticks' clicks as LS and RS. */
+const PAD_CAPS = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "D↑", "D↓", "D←", "D→", "Home"];
+export function padCap(button: number): string {
+  return PAD_CAPS[button] ?? `B${button}`;
+}
+
+/**
+ * The first key bound to a command, as its cap reads ("P", "Tab", "←"), or on a controller its first button ("A",
+ * "Start", "D←"); empty when none is bound for that device.
+ */
+export function capOf(b: Bindings, c: Command, d: Device = "keys"): string {
+  if (d === "pad") {
+    const n = b.pad[c]?.[0];
+    return n == null ? "" : padCap(n);
+  }
+  const k = b.keys[c]?.[0];
+  return k ? keyLabel(k) : "";
+}
+
+/**
+ * The keys that matter now, and what each does (owner, 2026-12-22: the controls must be easy to see and use; nothing on
+ * screen said which key did what). Read from the bindings, so a rebound key shows as it is bound; a command with no
+ * key is left out. `d`: the device last used, so a controller player reads their buttons (the starting layout binds no
+ * button to the abilities or to all-cards, so those go unnamed there).
+ */
+export function hintsFor(mode: HintMode, b: Bindings, d: Device = "keys"): { keys: string[]; does: string }[] {
+  const k = (...cs: Command[]) => cs.map((c) => capOf(b, c, d)).filter(Boolean);
+  const all: Record<HintMode, [Command[], string][]> = {
+    waiting: [[["cards"], "all cards"], [["look"], "read"], [["zoomOut", "zoomIn"], "zoom"]],
+    decision: [[["left", "right"], "pick"], [["confirm"], "choose"], [["back"], "look at the board"]],
+    moving: [[["left", "right"], "pick a space"], [["confirm"], "walk there, or stop"], [["back"], "clear the path, or stop"]],
+    target: [[["left", "right"], "pick the target"], [["confirm"], "confirm"], [["back"], "back"]],
+    // Each entry of the menu wears its own key (Move, Attack, the abilities), so the line names only how to pick.
+    menu: [[["up", "down"], "pick"], [["confirm"], "do it"], [["back"], "back"]],
+    // A decision set aside to look at the board: Choose or Back returns to it.
+    peek: [[["confirm", "back"], "back to the choice"], [["prev", "next"], "prev / next card"], [["look"], "read"], [["cards"], "all cards"]],
+    // The most used first: a narrow screen shows as many as fit on the line.
+    idle: [[["prev", "next"], "prev / next card"], [["confirm"], "choose"], [["endPhase"], "end phase"], [["area"], "area"], [["look"], "read"], [["cards"], "all cards"]],
+  };
+  return all[mode].map(([cs, does]) => ({ keys: k(...cs), does })).filter((h) => h.keys.length);
 }

@@ -11,7 +11,7 @@ import { geneIcon } from "@/components/game/icons";
 import { useLayoutEffect, useState, type CSSProperties } from "react";
 import { attackStyle, type AttackKind } from "./attackFx";
 import { placeOf } from "./Arrows";
-import type { Fx } from "./useMatch";
+import type { Fx } from "./marks";
 
 type Pt = { x: number; y: number };
 const centre = (r: DOMRect): Pt => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -49,6 +49,8 @@ export function AttackLayer({ fx, cardOf, anim }: { fx: Fx[]; cardOf: (instId: s
           <Fall key={f.key} target={f.target} cardId={f.cardId} />
         ) : f.kind === "gene" && f.target && f.gene ? (
           <GenePop key={f.key} target={f.target} gene={f.gene} />
+        ) : f.kind === "ability" && f.target && f.cardId ? (
+          <LinePop key={f.key} target={f.target} cardId={f.cardId} on={f.on ?? ""} cardOf={cardOf} />
         ) : f.kind === "slayer" && f.target ? (
           <Slayer key={f.key} target={f.target} seed={f.key} />
         ) : f.kind === "equip" && f.target && f.cardId ? (
@@ -458,6 +460,36 @@ function GenePop({ target, gene }: { target: string; gene: string }) {
         <text y={16} textAnchor="middle" className="nn-pixel" fontSize={14} fill={c} stroke="#000" strokeWidth={5} paintOrder="stroke">
           {name}!
         </text>
+      </g>
+    </g>
+  );
+}
+
+/**
+ * A card's own printed line resolving (audit 2026-12-21: it had a sound and no mark). The gene pop's quieter sibling:
+ * one thin ring and the line's trigger as the face prints it (REST, ENTER, START); when the line is printed on another
+ * card, an Item it carries or the Sector it stands in, that card's name beneath. No icon and a smaller ring, since a
+ * line fires about twice as often as a gene.
+ */
+function LinePop({ target, cardId, on, cardOf }: { target: string; cardId: string; on: string; cardOf: (instId: string) => string | undefined }) {
+  const at = useStoodAt(target, "live");
+  if (!at) return null;
+  const p = centre(at);
+  const c = "#ffe08a";
+  const from = cardOf(target) === cardId ? null : (CARD_BY_ID[cardId]?.name ?? null);
+  const a = (n: string, ms: number, d = 0): CSSProperties => ({ animation: `${n} ${ms}ms ease-out ${d}ms both`, transformBox: "fill-box", transformOrigin: "center" });
+  return (
+    <g transform={`translate(${p.x} ${p.y + at.height * 0.2})`}>
+      <circle r={24} fill="none" stroke={c} strokeWidth={2.5} style={a("nn-ring", 600)} />
+      <g style={a("nn-gene-pop", 1400, 60)}>
+        <text y={4} textAnchor="middle" className="nn-pixel" fontSize={11} fill={c} stroke="#000" strokeWidth={4} paintOrder="stroke">
+          {on.replace(/_/g, " ")}
+        </text>
+        {from && (
+          <text y={20} textAnchor="middle" fontSize={11} fontWeight={700} fill="#fff" stroke="#000" strokeWidth={3.5} paintOrder="stroke">
+            {from}
+          </text>
+        )}
       </g>
     </g>
   );

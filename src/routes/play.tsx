@@ -7,7 +7,8 @@ import { scenario } from "@/engine/scenario";
 import { SCENARIOS } from "@/engine/scenarios";
 import { REGION, type RegionId } from "@/data/regions";
 import { STARTER_DECKS, checkDeck, findDeck, type Deck } from "@/data/deckbook";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { cameBack, kindKey, loadLive, replayLive, type LiveKind } from "@/data/liveMatch";
 import { LESSONS } from "@/components/game/table/tutorial";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -22,11 +23,13 @@ import { useState } from "react";
  * (1 Basics: no Sector effects, no Genetics; 2 Sectors; 3, the default, Full);
  * `seed=<n>` deals the first match from that seed (to see one deal again; otherwise every match is shuffled anew);
  * `skip=<n>` lets the AI play the first n actions for both seats (to look at a match under way); `watch=1` lets the AI
- * play both seats throughout (watch the bots).
+ * play both seats throughout (watch the bots). A match against the AI or at one screen is kept on the device as it is
+ * played (data/liveMatch.ts): a reload, or coming back to the page, takes it up where it was, and `resume=1` (the title's
+ * RESUME MATCH) does so from a link; lessons, scenario boards, `skip` and `watch` matches are not kept.
  */
 export const Route = createFileRoute("/play")({
   component: Play,
-  validateSearch: (search: Record<string, unknown>): { scenario?: string; stage?: RegionId; seat?: "A" | "B"; paused?: boolean; deck?: string; vs?: string; hotseat?: boolean; watch?: boolean; tutorial?: 1 | 2 | 3 | 4 | 5 | 6; rules?: RulesStage; skip?: number; seed?: number } => ({
+  validateSearch: (search: Record<string, unknown>): { scenario?: string; stage?: RegionId; seat?: "A" | "B"; paused?: boolean; deck?: string; vs?: string; hotseat?: boolean; watch?: boolean; tutorial?: 1 | 2 | 3 | 4 | 5 | 6; resume?: boolean; rules?: RulesStage; skip?: number; seed?: number } => ({
     ...(Number.isInteger(Number(search.seed)) && search.seed !== undefined && search.seed !== "" ? { seed: Number(search.seed) } : {}),
     ...([1, 2, 3].includes(Number(search.rules)) ? { rules: Number(search.rules) as RulesStage } : {}),
     ...(Number(search.skip) > 0 ? { skip: Math.min(3000, Math.floor(Number(search.skip))) } : {}),
@@ -38,6 +41,7 @@ export const Route = createFileRoute("/play")({
     ...(typeof search.vs === "string" ? { vs: search.vs } : {}),
     ...(search.paused === "1" || search.paused === 1 ? { paused: true } : {}),
     ...(typeof search.scenario === "string" ? { scenario: search.scenario } : {}),
+    ...(search.resume === "1" || search.resume === 1 ? { resume: true } : {}),
     ...(typeof search.stage === "string" && REGION.has(search.stage as RegionId) ? { stage: search.stage as RegionId } : {}),
   }),
 });
@@ -103,6 +107,20 @@ function Play() {
     if (live) setSeed(dealt ?? Math.floor(Math.random() * 2 ** 31));
   }, [live, dealt]);
   const first = round === 0;
+  // The match in progress, kept on this device: taken up again after a reload or from the title's RESUME MATCH, when
+  // it is the same kind of match as the address asks for. Read once, when the page is live.
+  const keepable = !named && !tutorial && !skip && !watch;
+  const kind = useMemo<LiveKind>(() => ({ deck, vs, hotseat, seat, rules }), [deck, vs, hotseat, seat, rules]);
+  const resumed = useMemo(() => {
+    if (!live || !keepable || !(search.resume || cameBack())) return null;
+    const kept = loadLive();
+    if (!kept || kindKey(kept.kind) !== kindKey(kind)) return null;
+    const state = replayLive(kept);
+    return state ? { state, start: kept.start, actions: kept.actions } : null;
+    // Once, when the page comes alive: a later change of the address is a new match.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live]);
+  const taken = first && resumed ? resumed : null;
   const sc = first && named ? SCENARIOS.find((x) => x.name === named) : undefined;
   // A lesson's first match is its board and coach; its New game is a whole match at the lesson's rules.
   const course = tutorial ? LESSONS[tutorial - 1] : undefined;
@@ -110,8 +128,9 @@ function Play() {
   const rulesStage: RulesStage | undefined = rules ?? course?.stage;
   return (
     <Table
-      key={[live, skip, seed, sc?.name ?? "", lesson?.n ?? "", rulesStage ?? "", hotseat, watch, seat, paused, chosen ? chosen[0].id + chosen[1].id : ""].join("|")}
-      initial={() => played(lesson ? lesson.state() : sc ? scenario(sc) : newMatch(seed, chosen ?? undefined, rulesStage), first ? (skip ?? 0) : 0)}
+      key={taken ? "resumed" : [live, skip, seed, sc?.name ?? "", lesson?.n ?? "", rulesStage ?? "", hotseat, watch, seat, paused, chosen ? chosen[0].id + chosen[1].id : ""].join("|")}
+      initial={() => (taken ? taken.state : played(lesson ? lesson.state() : sc ? scenario(sc) : newMatch(seed, chosen ?? undefined, rulesStage), first ? (skip ?? 0) : 0))}
+      live={keepable && live ? { kind, ...(taken ? { resumed: { start: taken.start, actions: taken.actions } } : {}) } : undefined}
       coach={lesson?.coach}
       onNewGame={() => {
         setRound((r) => r + 1);

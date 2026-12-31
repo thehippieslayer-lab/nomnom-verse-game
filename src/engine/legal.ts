@@ -1,14 +1,13 @@
 // The list of legal actions (ENGINE_BLUEPRINT §10 legal.ts): every decision a player can make right now.
 // Split out of engine.ts in K10 with no change in behaviour.
 import { card } from "../data/cards.ts";
-import { laneLength, laneOf, local, sameSector, sectorOf, sectorRules, sectorsApart } from "./board.ts";
+import { laneLength, laneOf, sameSector, sectorOf, sectorRules } from "./board.ts";
 import { count } from "./effects.ts";
-import { sectorOnceKey } from "./actions.ts";
 import { hasFlag } from "./effects.ts";
 import { isType, moveAt, printsKeyword, readOnly } from "./stats.ts";
 import { MAX_LEVEL, NOMSTER_SLOTS, PARTY_SLOTS, type CardDef, type Effect, type GameAction, type GameState, type Inst } from "./types.ts";
 import { attachCost, mayEquip, releasable, roomForCompanion, transformDp, transformOnto } from "./gear.ts";
-import { ON_BOARD, callSpaces, canStart, currentHearts, defOf, genesOf, hasBody, isPathfinder, keyTaken, lines, moveOf, nomsOf, partyOf, unique, warpSpaces } from "./query.ts";
+import { callSpaces, canStart, currentHearts, defOf, genesOf, hasBody, isPathfinder, keyTaken, lines, moveOf, nomsOf, partyOf, unique, warpSpaces, sectorOnceKey, canReleaseBody, pickPool } from "./query.ts";
 import { nomsterOn, pathBlocked, targets } from "./reach.ts";
 import { responses } from "./respond.ts";
 
@@ -275,20 +274,6 @@ export function turnActions(s: GameState): GameAction[] {
   return acts;
 }
 
-/**
- * Release is an Explorer Ability, not an Action (rulebook p.11): in the Party, Nomster and Last Call phases, a card of
- * the phase's own lane, and any Item, Equipped or Packed (owner ruling 2026-12-05). Never the last Party member
- * (owner ruling 2026-12-05).
- */
-/**
- * May this body be Released? Never the last member of its explorer's Party (owner ruling 2026-12-05), whether by the
- * Release ability or by a card's "Release an Ally" (Cosmic Banishment); a Boss never. One check for every Release.
- */
-export function canReleaseBody(s: GameState, i: Inst): boolean {
-  if (i.loc === "boss") return false;
-  return !(i.loc === "party" && partyOf(s, i.owner).length <= 1);
-}
-
 function releases(s: GameState, me: 0 | 1, acts: GameAction[]) {
   for (const body of s.inst) {
     if (body.owner !== me) continue;
@@ -337,39 +322,6 @@ function canMoveNow(s: GameState, a: Inst): boolean {
  */
 export function encoded(c: CardDef): boolean {
   return !c.text || (c.abilities ?? []).length > 0;
-}
-
-/** The cards a "Target …" line may pick, for the explorer `who`. `at` is where the card that asks stands. */
-export function pickPool(s: GameState, who: 0 | 1, e: Extract<Effect, { do: "pick" }>, at?: Inst, sector?: { owner: 0 | 1; index: number }): Inst[] {
-  return s.inst.filter((i) => {
-    if (i.loc === "relic") return e.who === "local" && !!at && currentHearts(s, i) > 0 && local(s, i, at);
-    if (!ON_BOARD.has(i.loc) || currentHearts(s, i) <= 0) return false;
-    switch (e.who) {
-      case "local":
-        return !!at && local(s, i, at);
-      case "in-sector": {
-        const sec = sectorOf(s, i);
-        return !!sector && !!sec && sec.owner === sector.owner && sec.index === sector.index;
-      }
-      case "local-enemy":
-        return !!at && i.owner !== who && local(s, i, at);
-      case "local-other":
-        return !!at && i.id !== at.id && local(s, i, at);
-      case "local-ally":
-        return !!at && i.owner === who && local(s, i, at);
-      case "adjacent-enemy-party":
-        return !!at && i.owner !== who && i.loc === "party" && sectorsApart(s, i, at) === 1;
-      case "ally":
-        return i.owner === who;
-      // "Release an Ally you control": only a body that may be Released (never the last Party member).
-      case "own-body":
-        return i.owner === who && canReleaseBody(s, i);
-      case "party-ally":
-        return i.owner === who && i.loc === "party";
-      case "nomster":
-        return i.loc === "nomster" && (defOf(i).dp ?? defOf(i).callingCost ?? 0) >= (e.minCost ?? 0);
-    }
-  });
 }
 
 /** The Champions and Pathfinders in hand that Tag Team could Call once a Party Ally has gone back. */

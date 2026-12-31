@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AiLogsRouteImport } from './routes/ai-logs'
 import { Route as CreditsRouteImport } from './routes/credits'
-import { Route as DebugRouteImport } from './routes/debug'
 import { Route as DecksRouteImport } from './routes/decks'
 import { Route as ExportRouteImport } from './routes/export'
 import { Route as LoreRouteImport } from './routes/lore'
@@ -36,11 +35,6 @@ const AiLogsRoute = AiLogsRouteImport.update({
 const CreditsRoute = CreditsRouteImport.update({
   id: '/credits',
   path: '/credits',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugRoute = DebugRouteImport.update({
-  id: '/debug',
-  path: '/debug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DecksRoute = DecksRouteImport.update({
@@ -93,7 +87,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ai-logs': typeof AiLogsRoute
   '/credits': typeof CreditsRoute
-  '/debug': typeof DebugRoute
   '/decks': typeof DecksRoute
   '/export': typeof ExportRoute
   '/lore': typeof LoreRoute
@@ -108,7 +101,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ai-logs': typeof AiLogsRoute
   '/credits': typeof CreditsRoute
-  '/debug': typeof DebugRoute
   '/decks': typeof DecksRoute
   '/export': typeof ExportRoute
   '/lore': typeof LoreRoute
@@ -124,7 +116,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/ai-logs': typeof AiLogsRoute
   '/credits': typeof CreditsRoute
-  '/debug': typeof DebugRoute
   '/decks': typeof DecksRoute
   '/export': typeof ExportRoute
   '/lore': typeof LoreRoute
@@ -141,7 +132,6 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-logs'
     | '/credits'
-    | '/debug'
     | '/decks'
     | '/export'
     | '/lore'
@@ -156,7 +146,6 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-logs'
     | '/credits'
-    | '/debug'
     | '/decks'
     | '/export'
     | '/lore'
@@ -171,7 +160,6 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-logs'
     | '/credits'
-    | '/debug'
     | '/decks'
     | '/export'
     | '/lore'
@@ -187,7 +175,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AiLogsRoute: typeof AiLogsRoute
   CreditsRoute: typeof CreditsRoute
-  DebugRoute: typeof DebugRoute
   DecksRoute: typeof DecksRoute
   ExportRoute: typeof ExportRoute
   LoreRoute: typeof LoreRoute
@@ -220,13 +207,6 @@ declare module '@tanstack/react-router' {
       path: '/credits'
       fullPath: '/credits'
       preLoaderRoute: typeof CreditsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug': {
-      id: '/debug'
-      path: '/debug'
-      fullPath: '/debug'
-      preLoaderRoute: typeof DebugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/decks': {
@@ -299,7 +279,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AiLogsRoute: AiLogsRoute,
   CreditsRoute: CreditsRoute,
-  DebugRoute: DebugRoute,
   DecksRoute: DecksRoute,
   ExportRoute: ExportRoute,
   LoreRoute: LoreRoute,

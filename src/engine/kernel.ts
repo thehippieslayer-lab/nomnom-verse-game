@@ -42,6 +42,8 @@ function stable(s: GameState): string {
     moveFrom: s.moveFrom,
     moveLinePending: s.moveLinePending,
     moveAllow: s.moveAllow,
+    // The rules stage of a lesson (unset in a full game, so those hashes stay as they were; audit 2026-12-21, item 5).
+    stage: s.stage,
   });
 }
 

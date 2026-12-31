@@ -18,8 +18,9 @@
     "online:build": "NN_DESKTOP=1 vite build",
     "desktop": "node scripts/desktop-build.mjs",
     "desktop:pack": "node scripts/desktop-build.mjs --pack",
-    "check": "npm run typecheck && npm run build",
-    "installers": "node scripts/installers.mjs"
+    "installers": "node scripts/installers.mjs",
+    "release-walk": "node scripts/release-walk.mjs",
+    "check": "npm run typecheck && npm run build"
   },
   "dependencies": {
     "@fontsource/bangers": "^5.3.0",

@@ -13,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Popup } from "@/components/ui/Popup";
 import { CardFace } from "@/components/ui/CardFace";
+import { DeckCoach } from "./DeckCoach";
 
 const TYPES = ["champion", "nomster", "item", "event", "relic", "transformation", "sector", "boss"] as const;
 const SYNERGIES = ["City", "Jungle", "Water", "Tundra", "Mountain", "Desert"];
@@ -39,6 +40,7 @@ export function DeckBuilder() {
   const [cost, setCost] = useState<number | null>(null);
   const [look, setLook] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [coaching, setCoaching] = useState(false);
 
   useEffect(() => {
     const all = loadDecks();
@@ -336,6 +338,9 @@ export function DeckBuilder() {
               <Button variant="ghost" onClick={copyCode}>
                 Copy code
               </Button>
+              <Button variant="ghost" className="col-span-2" onClick={() => setCoaching(true)} disabled={!deck.cards.length}>
+                Coach
+              </Button>
               {check?.ok && !dirty ? (
                 <>
                   <Link to="/play" search={{ deck: deck.id }} className="nn-btn flex items-center justify-center" data-variant="primary">
@@ -359,6 +364,19 @@ export function DeckBuilder() {
           <p className="text-sm text-muted">Loading decks…</p>
         )}
       </aside>
+
+      {coaching && deck && (
+        <Popup label={`Coach: ${deck.name}`} onClose={() => setCoaching(false)} z={40} className="nn-win flex max-h-[85vh] w-[min(46rem,94vw)] flex-col gap-3 overflow-auto">
+          <h2 className="nn-name">
+            Coach
+            <small>{deck.name}</small>
+          </h2>
+          <DeckCoach deck={deck} onAdd={add} onLook={setLook} canAdd={!deck.builtIn} />
+          <Button variant="ghost" onClick={() => setCoaching(false)}>
+            Close
+          </Button>
+        </Popup>
+      )}
 
       {look && (
         <Popup label={`Card: ${card(look).label ?? card(look).name}`} onClose={() => setLook(null)} z={50} className="nn-win flex flex-col gap-4 overflow-auto sm:flex-row sm:items-start">

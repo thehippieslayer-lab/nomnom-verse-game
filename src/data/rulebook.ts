@@ -227,5 +227,9 @@ export const STRATEGY: { date: string | null; text: string }[] = [
   {
     "date": "2026-12-11",
     "text": "Owner, 2026-12-11: KO'ing a Nomster awards XP (its XP Prize), the Hunter gene awards XP, and the Boost gene gives back AP for a KO; the AI players must understand all of these. When an AI player sees a card it needs to know exactly what each mechanic is and how it works."
+  },
+  {
+    "date": "2026-12-21",
+    "text": "The deck coach's advice is told to the player, not written as instructions to the AI: 'clean up advice so it's not instructions to the ai'."
   }
 ];

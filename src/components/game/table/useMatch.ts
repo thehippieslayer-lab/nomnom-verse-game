@@ -3,6 +3,8 @@
  * events (K13). The other seat is the AI (A1), which plays at a pace a person can follow.
  */
 import { intentOf } from "./intents";
+import { eventMarks, type Fx } from "./marks";
+import { clearLive, saveLive, type LiveKind } from "@/data/liveMatch";
 import { autoStep } from "@/engine/autoplay";
 import { decide, decider, setWeights, type AiNote, type Level, type Weights } from "@/engine/ai";
 import { trainedWeights } from "@/data/training";
@@ -10,34 +12,21 @@ import { MatchLog } from "@/data/aiLog";
 import { sfx, soundsFor } from "./audio";
 import { logLine } from "@/engine/query";
 import { describeAction } from "@/engine/debug";
-import type { GameEvent } from "@/engine/journal";
 import { Kernel } from "@/engine/kernel";
-import type { GameAction, GameState, StatKey } from "@/engine/types";
+import type { GameAction, GameState } from "@/engine/types";
 import { changes } from "@/engine/changes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-/** A floating mark on the board from one event: damage, a heal, a KO, a die. */
-/** `equip`, `stat` and `level`: an Item attached, a stat raised or lowered, a Level-Up (engine/changes.ts). */
-export type Fx = { key: number; kind: "damage" | "heal" | "ko" | "roll" | "attack" | "gene" | "slayer" | "equip" | "stat" | "level"; target?: string; amount?: number; by?: string; cardId?: string; gene?: string; stat?: StatKey; role?: string };
+export type { Fx } from "./marks";
 
 /** An Event just played, shown large over the board for a moment (owner, 2026-12-05: "I didn't see that Tag Team was played"). */
 /**
- * The marks one action leaves on the board, as the viewer may see them: damage, heals, KOs, dice, Attacks, genes and
- * SLAYER from its events (K13; `nextView` is the viewer's view of `next`), then what changed on the cards they can see (an Item equipped, a stat raised or lowered,
+ * The marks one action leaves on the board, as the viewer may see them: damage, heals, KOs, dice, Attacks, genes,
+ * SLAYER and a card's own line from its events (marks.ts) (K13; `nextView` is the viewer's view of `next`), then what changed on the cards they can see (an Item equipped, a stat raised or lowered,
  * a Level-Up). One handler for the table and the card sandbox, so both show the same effects.
  */
 export function fxFor(cur: GameState, next: GameState, nextView: GameState, nextKey: () => number): Fx[] {
-  const marks = (nextView.events ?? []).flatMap((e: GameEvent): Fx[] => {
-    const key = nextKey();
-    if (e.type === "damage") return [{ key, kind: "damage", target: e.target, amount: e.amount }];
-    if (e.type === "heal") return [{ key, kind: "heal", target: e.target, amount: e.amount }];
-    if (e.type === "ko") return [{ key, kind: "ko", target: e.target, cardId: e.cardId }];
-    if (e.type === "roll") return [{ key, kind: "roll", amount: e.value }];
-    if (e.type === "attack") return [{ key, kind: "attack", target: e.target, by: e.attacker }];
-    if (e.type === "gene") return [{ key, kind: "gene", target: e.who, gene: e.gene }];
-    if (e.type === "slayer") return [{ key, kind: "slayer", target: e.target, by: e.by }];
-    return [];
-  });
+  const marks = eventMarks(nextView.events ?? [], nextKey);
   const shown = new Set(nextView.inst.map((i) => i.id));
   for (const c of changes(cur, next)) {
     if (!shown.has(c.target)) continue;
@@ -62,11 +51,24 @@ const SLOW: GameAction["type"][] = ["attack", "move", "call", "attach", "transfo
  * `ai`: the other seat is the AI (A1). Without it both seats are people at one screen (P1, hot-seat): the human is
  * whoever decides, and nothing plays itself but a pass with nothing else to choose.
  */
-export function useMatch(initial: () => GameState, human: 0 | 1 = 0, startPaused = false, ai = true, level: Level = "normal", watch = false) {
+/** `live`: keep this match on the device as it is played (data/liveMatch.ts); `resumed`: it is a kept match, taken up
+ *  again (`initial` then gives the state it was left in, and these are where it began and what was played). */
+export type Kept = { kind: LiveKind; resumed?: { start: GameState; actions: GameAction[] } };
+
+export function useMatch(initial: () => GameState, human: 0 | 1 = 0, startPaused = false, ai = true, level: Level = "normal", watch = false, live?: Kept) {
   const [state, setState] = useState(initial);
   // P2: the match as it began, so it can be saved as its start and its actions and replayed.
-  const [start] = useState(() => state);
-  const [history, setHistory] = useState<GameAction[]>([]);
+  const [start] = useState(() => live?.resumed?.start ?? state);
+  const [history, setHistory] = useState<GameAction[]>(() => live?.resumed?.actions ?? []);
+  // The match in progress is kept after each action, and let go when it ends (audit 2026-12-21: a reload lost it).
+  const kind = live?.kind;
+  useEffect(() => {
+    if (!kind) return;
+    if (state.winner !== null) clearLive();
+    else if (history.length) saveLive(kind, start, history);
+    // `kind` is fixed for the match (the Table is keyed by it).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history, state.winner]);
   const [fx, setFx] = useState<Fx[]>([]);
   const [beats, setBeats] = useState<Beat[]>([]);
   // The AI's log: each of its decisions and why (owner, 2026-12-04).

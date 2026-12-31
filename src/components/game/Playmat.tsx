@@ -10,6 +10,7 @@ import PATHS_DRAWN from "@/data/paths.json";
 import STAT_BOXES from "@/data/stat-boxes.json";
 import { geneIcon } from "@/components/game/icons";
 import type { GameState, Inst } from "@/engine/types";
+import { firstAndMore, statesOf } from "@/components/game/table/states";
 import { useSyncExternalStore } from "react";
 import { PINS, PLATE_H, SLOT_H } from "./rowLayout";
 import { BoardText } from "@/components/game/FaceText";
@@ -157,7 +158,9 @@ export function SlotCard({ inst, state, upright, onInspect, pick, fx, focus, pla
   const power = hidden ? 0 : stat(state, inst, "power");
   const hurt = left < max;
   const gs = hidden ? [] : genes(state, inst);
-  const status = [inst.resting && "Resting", inst.stunned && "Stunned", inst.digging && "Digging"].filter(Boolean).join(" · ");
+  const states = hidden ? { short: [], long: [], compact: [] } : statesOf(state, inst);
+  // The words are the slot button's hover title; the tags themselves take no pointer.
+  const status = states.long.join(" · ");
   const lit = usePointed(inst.id);
   return (
     <>
@@ -185,7 +188,12 @@ export function SlotCard({ inst, state, upright, onInspect, pick, fx, focus, pla
         {!hidden && (inst.level > 0 || status) && (
           <span className="nn-cardtags">
             {inst.level > 0 && <span className="nn-stat-lvl">Lvl.{inst.level}</span>}
-            {status && <span className="nn-stat-tag">{[inst.resting && "REST", inst.stunned && "STUN", inst.digging && "DIG"].filter(Boolean).join("·")}</span>}
+            {/* One short tag per state, stacked down the corner: a row of them would cross the card. */}
+            {states.short.map((t) => (
+              <span key={t} className="nn-stat-tag whitespace-nowrap">
+                {t}
+              </span>
+            ))}
           </span>
         )}
         <Marks id={inst.id} fx={fx} upright={false} />
@@ -210,7 +218,7 @@ export function SlotCard({ inst, state, upright, onInspect, pick, fx, focus, pla
             )}
             {status && (
               <span className="nn-stat-tag shrink-0 text-[length:8.5cqw] leading-none" title={status}>
-                {[inst.resting && "REST", inst.stunned && "STUN", inst.digging && "DIG"].filter(Boolean).join("·")}
+                {firstAndMore(states.short)}
               </span>
             )}
           </span>
@@ -372,11 +380,14 @@ export function PieceTag({ inst, state, className = "", short = false }: { inst:
   if (c.virtual === "hidden") return null;
   const hearts = heartsLeft(state, inst);
   const power = stat(state, inst, "power");
+  // Its timed states as compact codes (SHLD, -ATK): the tag was fitted to the spaces' width (RowBoard).
+  const { compact } = statesOf(state, inst);
   return (
     <span className={`nn-tag ${inst.owner === 0 ? "nn-tag-near" : "nn-tag-far"} ${short ? "nn-tag-tight" : ""} ${className}`}>
       <span className="nn-tag-name">{c.label ?? c.name}</span>
       {power > 0 && !short && <span className="text-[#ffe14d]">⚔{power}</span>}
       <span className={hearts < stat(state, inst, "hearts") ? "text-[#ff8fa3]" : "text-[#ffd0da]"}>♥{hearts}</span>
+      {compact.length > 0 && <span className="nn-stat-tag">{firstAndMore(compact)}</span>}
     </span>
   );
 }

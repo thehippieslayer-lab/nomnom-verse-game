@@ -71,7 +71,7 @@ export type RowLayout = {
    * edge, from their Entrance inward; the Nomsters and the Boss on the other path's edge (they meet the other Party
    * there, laneOf), over their owner's own Sectors, from the middle outward.
    */
-  bands: Record<0 | 1, { party: Box[]; items: Box[]; nomster: Box[]; boss: Box; entrance: Box; info: Box; plates: Record<string, Box> }>;
+  bands: Record<0 | 1, { party: Box[]; items: Box[]; nomster: Box[]; boss: Box; stand: Box; entrance: Box; info: Box; plates: Record<string, Box> }>;
 };
 
 /**
@@ -113,6 +113,11 @@ export function rowLayout(near: 0 | 1, widths: Record<0 | 1, number[]>, filled?:
     };
   };
   const INFO_MIN = 140;
+  // Where a Boss's sprite stands (owner, 2026-12-23: "move the boss sprite off the final sector, put the left side boss
+  // above the lane, put the right side boss below the lane"): at the board's end of its owner's Nomster edge, beside
+  // the last Sector of the path it guards, off the path's spaces.
+  // Full width when the row has room; a crowded row takes the stand down to STAND_MIN before its cards shrink.
+  const STAND_W = 126, STAND_MIN = 64;
   /**
    * One edge's run of slots laid from `from` in `dir`, packed: each entry filled or not, with an Items box after it
    * (the Party's) or not; `room` is how far the run may reach. Returns each slot's box (the card), its Items box and,
@@ -164,7 +169,7 @@ export function rowLayout(near: 0 | 1, widths: Record<0 | 1, number[]>, filled?:
       party = pr.out.map((r) => r.card);
       items = pr.out.map((r) => r.item!);
       pr.out.forEach((r, k) => r.plate && (plates[`party.${k}`] = r.plate));
-      const nr = run(nomY, nomFrom, nomDir, [...f.nomster, f.boss].map((x) => ({ filled: x, items: false })), (nomDir === 1 ? W - M - nomFrom : nomFrom - M) - INFO_MIN - GAP * 2);
+      const nr = run(nomY, nomFrom, nomDir, [...f.nomster, f.boss].map((x) => ({ filled: x, items: false })), (nomDir === 1 ? W - M - nomFrom : nomFrom - M) - INFO_MIN - STAND_MIN - GAP * 5);
       nomster = nr.out.slice(0, 6).map((r) => r.card);
       boss = nr.out[6]!.card;
       nr.out.forEach((r, k) => r.plate && (plates[k < 6 ? `nomster.${k}` : "boss"] = r.plate));
@@ -172,10 +177,15 @@ export function rowLayout(near: 0 | 1, widths: Record<0 | 1, number[]>, filled?:
     }
     // Their info box (owner, 2026-12-14: "Move the opponents boss health bar so it's closer to their boss on the board
     // with an info box like the players"): past their Boss, to the board's edge, the Boss's and its plate's height.
-    const x0 = nomDir === 1 ? end + GAP * 2 : M;
-    const x1 = nomDir === 1 ? W - M : end - GAP * 2;
-    const info: Box = [x0, nomY, x1 - x0, SLOT_H + PLATE_H];
-    return { party, items, nomster, boss, entrance, info, plates };
+    // The stand at the board's end, the info box between it and the Boss's card. Where every slot is drawn at the
+    // classic width (no `filled`), the stand gives way so the info box keeps its least width.
+    const free = (nomDir === 1 ? W - M - end : end - M) - GAP * 5;
+    const sw = Math.min(STAND_W, Math.max(STAND_MIN, free - INFO_MIN));
+    const stand: Box = [nomDir === 1 ? W - M - sw : M, nomY, sw, SLOT_H + PLATE_H];
+    const x0 = nomDir === 1 ? end + GAP * 2 : M + sw + GAP * 3;
+    const x1 = nomDir === 1 ? W - M - sw - GAP * 3 : end - GAP * 2;
+    const info: Box = [x0, nomY, Math.max(0, x1 - x0), SLOT_H + PLATE_H];
+    return { party, items, nomster, boss, stand, entrance, info, plates };
   };
   const nearEntrance: Box = [M, yBotStrip, ENTRY_W, STRIP_H];
   const farEntrance: Box = [W - M - ENTRY_W, yTopStrip, ENTRY_W, STRIP_H];
@@ -204,10 +214,43 @@ export function spaceBox(card: Box, strip: Box, n: number, k: number, dir: 1 | -
   return [card[0] + f * CARD_W - w / 2, strip[1], w, strip[3]];
 }
 
+/** A land's art is 180 rows long; the drawn joins are made against its first and its last rows. */
+export const LAND_ROWS = 180;
+/**
+ * A drawn join (scripts/pixel-draw/joins.py): JOIN_ROWS rows of the lands' art along the path, the first JOIN_MID of
+ * them over the end of the land ahead and the rest over the start of the land behind.
+ */
+export const JOIN_ROWS = 96;
+export const JOIN_MID = 48;
+
+/**
+ * How many times a land's art repeats along a land `w` board units long (owner, 2026-12-23: "rework all the lane
+ * transitions we built so they fit the horizontal map"). On the one-row board a land is as long as its Sector's slot,
+ * about 2.8 or 3.3 lengths of the art, so at the art's own scale a land ended part-way through it and the join drawn
+ * for its last rows lay on other rows. A whole number of repeats instead, the art eased along the path by under a
+ * tenth to fit: every land begins on the art's first row and ends on its last, where the joins expect them.
+ */
+export function landTiles(w: number): number {
+  return Math.max(1, Math.round(w / ART / LAND_ROWS));
+}
+
+/**
+ * Where the name tags of several pieces on one space stand (owner, 2026-12-22: the stack hung off the path's outer edge
+ * and covered the card slot under it): beside the space, inside the path, on a side whose next two spaces are in the
+ * lane and empty, the side ahead first. Walking order runs right on the near path (`dir` 1) and left on the far one.
+ * With no free side the stack keeps the path's outer edge (down on the near path, up on the far one).
+ */
+export function stackSide(sp: number, last: number, dir: 1 | -1, occupied: (space: number) => boolean): "right" | "left" | "down" | "up" {
+  const free = (d: 1 | -1) => [sp + d, sp + 2 * d].every((x) => x >= 0 && x <= last && !occupied(x));
+  const beside = free(1) ? 1 : free(-1) ? -1 : 0;
+  if (beside === 0) return dir === 1 ? "down" : "up";
+  return beside * dir === 1 ? "right" : "left";
+}
+
 /**
  * The board's boxes by name, for the sandbox's layout editor (owner, 2026-12-14: "update the dev sandbox so that I can
  * move, edit, and resize any of the boxes by hand"): `<seat>.party.<k>`, `<seat>.items.<k>`, `<seat>.nomster.<k>`,
- * `<seat>.boss`, `<seat>.entrance`, `<seat>.info`, `sector.<owner>.<index>` (its slot; the card stands at the slot's
+ * `<seat>.boss`, `<seat>.stand` (where the Boss's sprite stands), `<seat>.entrance`, `<seat>.info`, `sector.<owner>.<index>` (its slot; the card stands at the slot's
  * left, its height) and `strip.<lane>`.
  */
 export function layoutBoxes(L: RowLayout): Record<string, Box> {
@@ -218,6 +261,7 @@ export function layoutBoxes(L: RowLayout): Record<string, Box> {
     b.items.forEach((x, k) => (out[`${o}.items.${k}`] = x));
     b.nomster.forEach((x, k) => (out[`${o}.nomster.${k}`] = x));
     out[`${o}.boss`] = b.boss;
+    out[`${o}.stand`] = b.stand;
     out[`${o}.entrance`] = b.entrance;
     out[`${o}.info`] = b.info;
   }
@@ -238,6 +282,7 @@ export function withBoxes(L: RowLayout, boxes: Record<string, Box>): RowLayout {
       items: b.items.map((x, k) => pick(`${o}.items.${k}`, x)),
       nomster: b.nomster.map((x, k) => pick(`${o}.nomster.${k}`, x)),
       boss: pick(`${o}.boss`, b.boss),
+      stand: pick(`${o}.stand`, b.stand),
       entrance: pick(`${o}.entrance`, b.entrance),
       info: pick(`${o}.info`, b.info),
       plates: b.plates,

@@ -21,7 +21,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { decider } from "../src/engine/ai.ts";
 import { Kernel } from "../src/engine/kernel.ts";
 import type { GameAction, GameState } from "../src/engine/types.ts";
-import { logFor } from "../src/engine/view.ts";
+import { logSince } from "../src/engine/view.ts";
+import { logCount } from "../src/engine/query.ts";
 import { STARTER_DECKS, checkDeck, readDeckCode, type Deck } from "../src/data/deckbook.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -35,7 +36,7 @@ export type Room = {
   created: number;
   seats: [Seat | null, Seat | null];
   state: GameState | null;
-  /** Log lines each seat has been sent. */
+  /** How far each seat has been sent the log: the state's logCount at its last push (not a length: the log holds 80 lines). */
   sent: [number, number];
   touched: number;
 };
@@ -97,16 +98,15 @@ function push(r: Room) {
   for (const seat of [0, 1] as const) {
     const st = r.seats[seat];
     if (!st?.ws) continue;
-    const log = logFor(s, seat);
     send(st.ws, {
       t: "state",
       seat,
       view: Kernel.view(s, seat),
       legal: who === seat ? legal : [],
-      log: log.slice(r.sent[seat]),
+      log: logSince(s, r.sent[seat], seat),
       opponentOnline: !!r.seats[seat ^ 1]?.ws,
     });
-    r.sent[seat] = log.length;
+    r.sent[seat] = logCount(s);
   }
 }
 

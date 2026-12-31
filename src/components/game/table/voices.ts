@@ -315,6 +315,12 @@ export const FOLEY = {
     k.n(t, 0.1, 0.12, 1200, "bandpass", 2);
     for (let i = 0; i < 6; i++) k.chop(t + 0.3 + i * 1.15, 1.1, 70 + i * 22, 90 + i * 26, 18 + i * 9, 0.06 + i * 0.022, 1400 + i * 500);
   },
+  // An axe biting into a trunk to notch it: the bite, the wood's knock.
+  axeBite: (k: Kit, t: number) => (k.n(t, 0.04, 0.14, 2600, "bandpass", 1.5), k.v(t, 330, 0.12, "triangle", 0.09, 240), k.n(t + 0.01, 0.1, 0.06, 500, "lowpass")),
+  // A sledge knocking a steel wedge into the cut: a ringing tink over a dull knock.
+  wedge: (k: Kit, t: number) => (k.v(t, 2350, 0.25, "triangle", 0.035), k.v(t, 3700, 0.15, "sine", 0.015), k.n(t, 0.05, 0.08, 700, "lowpass")),
+  // The trunk groaning as the cut closes, slow and low, the fibres giving one by one.
+  trunkCreak: (k: Kit, t: number) => (k.chop(t, 1.3, 70, 52, 14, 0.06, 600), k.n(t + 0.9, 0.15, 0.05, 1200, "bandpass", 3)),
   logDrop: (k: Kit, t: number) => (thud(k, t, 70, 0.5), rubble(k, t + 0.05, 0.12), k.n(t, 0.4, 0.06, 300, "lowpass")),
   // A tree coming down (owner, 2026-12-12: "Add a Tiiiimber with a tree crashing down"): the trunk creaking as it goes,
   // the rush of the fall, the ground-shaking thud and the branches settling.
@@ -333,7 +339,17 @@ export const FOLEY = {
     for (let i = 0; i < 4; i++) k.n(t + i * 0.35, 0.7, 0.025, 400 + i * 220, "bandpass", 5);
   },
   thunderclap: (k: Kit, t: number) => (crackle(k, t, 6, 1500, 4000, 0.08), thunder(k, t + 0.05, 0.28)),
+  // The storm's first warning: thunder rolling far off over the canopy, low and long, no crack.
+  farThunder: (k: Kit, t: number) => (k.n(t, 2.2, 0.07, 160, "lowpass"), k.v(t, 48, 1.8, "sine", 0.06, 36)),
+  // After the storm: the canopy shedding its water, big drops off the leaves onto the ones below.
+  leafDrip: (k: Kit, t: number) => {
+    for (let i = 0; i < 4; i++) k.v(t + i * 0.23 + rnd() * 0.08, 900 + rnd() * 700, 0.06, "sine", 0.03, 500 + rnd() * 300);
+  },
   // Whispering Swamplands ("creepy, ethereal, calls from the dark echo").
+  // The fog lifting at the end: a breath of air rising and opening, the swamp let go.
+  fogLift: (k: Kit, t: number) => {
+    for (let i = 0; i < 5; i++) k.n(t + i * 0.3, 0.9, 0.018, 500 * Math.pow(1.6, i), "bandpass", 3);
+  },
   swampGlug: (k: Kit, t: number) => (bubbles(k, t, 3, 180, 0.08), k.v(t, 70, 0.3, "sine", 0.08, 50)),
   reeds: (k: Kit, t: number) => {
     for (let i = 0; i < 5; i++) k.n(t + i * 0.09 + rnd() * 0.04, 0.18, 0.025, 2600 + rnd() * 1500, "bandpass", 2);
@@ -347,6 +363,8 @@ export const FOLEY = {
   // Laughter out in the fog: a cackle falling away, then its echo, quieter.
   // The Dark and Deep (owner, 2026-12-09: "always a bigger fish"): one fish call, three notes, an octave lower for each
   // bigger fish; the big one growls, the huge one shakes the deep.
+  // Going under: the splash overhead, the rush of water closing, the sound of the air gone.
+  goingUnder: (k: Kit, t: number) => (k.n(t, 0.25, 0.08, 1800, "bandpass", 0.7), k.n(t + 0.15, 1.4, 0.06, 380, "lowpass"), bubbles(k, t + 0.3, 5, 260, 0.04)),
   smallFish: (k: Kit, t: number) => fishCall(k, t, 880, 0.03, "sine"),
   midFish: (k: Kit, t: number) => fishCall(k, t, 440, 0.04, "triangle"),
   bigFish: (k: Kit, t: number) => (fishCall(k, t, 220, 0.05, "triangle"), k.g(t, 0.7, 110, 90, 0.05, 6, 500)),
@@ -398,12 +416,23 @@ export const FOLEY = {
   },
   compassSpin: (k: Kit, t: number) => k.chop(t, 0.9, 1800, 2000, 30, 0.012, 5000),
   // Dock City Market ("fast paced market, things from around the world").
+  // The tide slapping the pilings under the docks: a swell rising and washing back, twice.
+  tide: (k: Kit, t: number) => (k.n(t, 1.6, 0.05, 450, "lowpass"), k.n(t + 0.5, 0.7, 0.025, 1800, "bandpass", 0.8), k.n(t + 1.9, 1.4, 0.04, 420, "lowpass")),
   gull: (k: Kit, t: number) => (k.v(t, 1500, 0.18, "triangle", 0.05, 1900), k.v(t + 0.2, 1600, 0.14, "triangle", 0.045, 2000), k.v(t + 0.36, 1700, 0.3, "triangle", 0.04, 1300)),
   shipBell: (k: Kit, t: number) => (clang(k, t, 1046, 0.05), clang(k, t + 0.5, 1046, 0.04)),
   haggle: (k: Kit, t: number) => {
     for (let i = 0; i < 4; i++) k.g(t + i * 0.17 + rnd() * 0.05, 0.13, 180 + rnd() * 160, 160 + rnd() * 160, 0.05, 6, 1500);
   },
   crateDrop: (k: Kit, t: number) => (thud(k, t, 110, 0.3), k.n(t, 0.06, 0.08, 1400, "bandpass", 2)),
+  // Street Top Marketplace (one market day on the rooftops, 2026-12-15).
+  // A canvas awning snapping open as a stall goes up.
+  awning: (k: Kit, t: number) => (k.n(t, 0.08, 0.09, 850, "bandpass", 1.2), k.n(t + 0.1, 0.06, 0.06, 1150, "bandpass", 1.5)),
+  // The breeze singing in the cables strung between the roofs: two thin, wavering tones in the air.
+  cables: (k: Kit, t: number) => (k.v(t, 1320, 1.4, "sine", 0.012, 1390), k.v(t + 0.3, 1975, 1.1, "sine", 0.008, 1930), k.n(t, 1.4, 0.02, 1600, "bandpass", 6)),
+  // A stall's hand bell rung on a sale, a bright ring and its overtone, then the cash box shut.
+  stallBell: (k: Kit, t: number) => (k.v(t, 1760, 0.6, "sine", 0.05), k.v(t, 4224, 0.3, "sine", 0.015), k.n(t + 0.2, 0.07, 0.06, 1800, "bandpass", 2)),
+  // A toast at the BAR sign: two bottles knocked together, low and hollow.
+  toast: (k: Kit, t: number) => (k.v(t, 980, 0.25, "sine", 0.05), k.v(t + 0.02, 1240, 0.22, "sine", 0.04), k.n(t, 0.04, 0.04, 1500, "bandpass", 3)),
   // The Dark and Deep ("crashing ships over head sinking, monsters eating monsters, always a bigger fish").
   hullGroan: (k: Kit, t: number) => k.g(t, 1.8, 60, 48, 0.1, 3, 320),
   sinking: (k: Kit, t: number) => (k.n(t, 0.9, 0.12, 260, "lowpass"), k.v(t, 55, 1.2, "sine", 0.12, 35), bubbles(k, t + 0.3, 6, 200, 0.05)),
@@ -463,6 +492,8 @@ export const FOLEY = {
   },
   crystalBall: (k: Kit, t: number) => (k.t(t, k.m(84), 1.2, "sine", 0.03, { vib: 0.8 }), k.n(t, 1, 0.02, 2500, "bandpass", 8)),
   // Spiny Gardens: cactus spines, an "ouch", a rattlesnake.
+  // A careful step on hot sand and grit, the weight set down slowly.
+  sandStep: (k: Kit, t: number) => (k.n(t, 0.12, 0.05, 2600, "bandpass", 1.2), k.n(t + 0.04, 0.1, 0.04, 500, "lowpass")),
   prick: (k: Kit, t: number) => spines(k, t, 3, 0.05),
   rattle: (k: Kit, t: number) => {
     for (let i = 0; i < 18; i++) k.n(t + i * 0.05, 0.03, 0.04, 6000, "highpass");

@@ -9,14 +9,14 @@
 import { preloadMatch } from "@/lib/preload";
 import { downloadText } from "@/data/aiLog";
 import { AttackLayer, rememberPlaces } from "./AttackLayer";
-import { attackStyle } from "./attackFx";
-import { audioSettings, onAudioSettings, setAudio, setMusic, unlockAudio } from "./audio";
-import { PlaylistPanel, useNowPlaying } from "./Playlist";
+import { TableMenu, type MenuActs, type MenuHandle } from "./TableMenu";
+import { useBoardView } from "./useBoardView";
+import { useStage } from "./useStage";
+import { PlaylistPanel } from "./Playlist";
 import { SONGS } from "./songs";
 import { fullArt } from "@/data/fullArt";
 import { LORE, LoreBook, loreFor } from "@/components/lore/LoreBook";
 import { FaceText } from "@/components/game/FaceText";
-import { fpsOn, setFps } from "@/components/ui/fps";
 import { DebugConsole } from "@/components/game/DebugConsole";
 import { pointAt } from "@/components/game/Playmat";
 import { RowBoard, rowGeometry } from "@/components/game/RowBoard";
@@ -32,7 +32,8 @@ import { CardPopover, LiveInfo } from "./CardPopover";
 import { GeneStrip } from "./GeneStrip";
 import { genes as genesOf, stat } from "@/engine/stats";
 import { Arrows, placeOf } from "./Arrows";
-import { AREAS, areaOf, nearestKey, nextArea, useCommands, type Area, type Command } from "./input";
+import { AREAS, DEFAULT_BINDINGS, areaOf, capOf, loadBindings, nearestKey, nextArea, useCommands, useDevice, type Area, type Command, type HintMode } from "./input";
+import { Key, KeyHints } from "./Keys";
 import { ControlsPanel } from "./Controls";
 import { CardBack } from "./CardBack";
 import { chainOf, emptyChain, turnOwner, type Chain } from "./chain";
@@ -40,7 +41,7 @@ import { ChainView } from "./ChainView";
 import { Hand, HandList } from "./Hand";
 import { AllCards } from "./AllCards";
 import { intents, targetsOf, type Intent } from "./intents";
-import { useMatch } from "./useMatch";
+import { useMatch, type Kept } from "./useMatch";
 import type { RemoteMatch } from "./useRemoteMatch";
 import { useFlip } from "./useFlip";
 import { downloadMatch, keepMatch, matchRecord } from "@/data/matches";
@@ -51,8 +52,8 @@ import "./retro.css";
 import { Popup } from "@/components/ui/Popup";
 import { CardFace } from "@/components/ui/CardFace";
 import { RegionBackdrop } from "./RegionBackdrop";
-import { REGION, regionOfSynergy, type RegionId } from "@/data/regions";
-import { laneOf, laneSectors, sectorOf, sectorRules } from "@/engine/board";
+import { REGION, type RegionId } from "@/data/regions";
+import { laneOf } from "@/engine/board";
 import { whyNotTarget } from "@/engine/reach";
 import { movePointsLeft } from "@/engine/legal";
 
@@ -70,7 +71,6 @@ let boardUnits = 1000;
  * the best visual effects, just lane zoom for up close looks at the sprite effects"): the whole board; one path with its
  * cards and the Sectors (half the board's height); a few Sectors of one path up close.
  */
-const ZOOM_STEPS: readonly string[] = ["FULL", "HALF", "LANE"];
 
 /** One entry of a card's action menu: a kind of action, with every way of doing it (its targets). */
 type MenuItem = { verb: string; intents: Intent[] };
@@ -132,20 +132,6 @@ const HINT: Partial<Record<GameState["phase"], string>> = {
   last_call: "Last chance to Call cards this turn.",
 };
 
-/**
- * Where the fighting is: the Sector the explorer whose turn it is has pushed furthest into (their lead Party member),
- * read through any rewrite (a Sector Tsunomigator made Water shows the harbor). Before anyone stands in the Dungeon,
- * their first Sector.
- */
-function frontline(s: GameState, who: 0 | 1): { region: RegionId; sector: string } | null {
-  const lead = s.inst.filter((i) => i.owner === who && i.loc === "party" && i.space >= 0).sort((a, b) => b.space - a.space)[0];
-  const at = lead ? sectorOf(s, lead) : laneSectors(s, who)[0];
-  if (!at) return null;
-  const rules = card(sectorRules(s, at.owner, at.index));
-  if (rules.virtual === "hidden") return null;
-  const region = regionOfSynergy(rules.synergy);
-  return region ? { region, sector: card(at.cardId).name } : null;
-}
 
 export function Table({
   initial,
@@ -157,6 +143,7 @@ export function Table({
   watch = false,
   coach,
   remote,
+  live,
 }: {
   initial: () => GameState;
   onNewGame: () => void;
@@ -171,6 +158,8 @@ export function Table({
   coach?: Coach;
   /** P3: a match on the online server: the table draws this seat's view and sends its actions there. */
   remote?: RemoteMatch;
+  /** Keep this match on the device as it is played, so a reload takes it up again (data/liveMatch.ts). */
+  live?: Kept;
 }) {
   // The seat the person at the screen plays (the AI the other). Hot-seat: the seat being shown now.
   const [viewer, setViewer] = useState<0 | 1>(seat);
@@ -193,7 +182,7 @@ export function Table({
     }
   };
   // Hooks cannot be skipped: online, the local match is made but held still (paused, no AI) and the remote one is used.
-  const local = useMatch(initial, HUMAN, paused || !!remote, !hotseat && !remote, level, watch);
+  const local = useMatch(initial, HUMAN, paused || !!remote, !hotseat && !remote, level, watch, remote ? undefined : live);
   const m = remote ?? local;
   const { state, view, legal, act } = m;
   // The row board's size follows the match's Sectors (their words widen some); fixed for the match.
@@ -260,266 +249,8 @@ export function Table({
       }
       return !on;
     });
-  const matsRef = useRef<HTMLDivElement>(null);
-  const sizerRef = useRef<HTMLDivElement>(null);
-  const zoomLabel = useRef<HTMLSpanElement>(null);
-  // Zoom in set steps (owner, 2026-12-09: "Instead of free zoom in and out, set the board to load so it's fully in
-  // screen, then have set zoom points Full board zoomed out, half board zoom in, then quarter board and then down to
-  // lanes. when zoomed in free scroll for moving view around the board"). The wheel and touchpad scroll the view; keys,
-  // the buttons, or a pinch (Ctrl + wheel) take one step. No dragging.
-  const boardRef = useRef<HTMLDivElement>(null);
-  // The side panel's width, dragged at its left edge (playtester, 2026-12-08: "right side menu should be resizable, i
-  // still couldn't really read the cards on laptop"), remembered on this device; 0 is the default width.
-  // How fast the touchpad and wheel scroll the board (0.5 to 3), from the menu, remembered on this device.
-  const [boardSpeed, setBoardSpeedState] = useState(1);
-  const speedRef = useRef(1);
-  speedRef.current = boardSpeed;
-  useEffect(() => {
-    try {
-      const v = Number(localStorage.getItem("nn-board-speed"));
-      if (v >= 0.5 && v <= 3) setBoardSpeedState(v);
-    } catch {
-      /* none kept */
-    }
-  }, []);
-  const setBoardSpeed = (v: number) => {
-    setBoardSpeedState(v);
-    try {
-      localStorage.setItem("nn-board-speed", String(v));
-    } catch {
-      /* this visit only */
-    }
-  };
-  // The board loads whole in the window (owner, 2026-12-09: "set the board to load so it's fully in screen").
-  useLayoutEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    requestAnimationFrame(() => goStep(0, false));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The scale the board is drawn at now (1: whole in the window), and the zoom step it is on. */
-  const committed = useRef(1);
-  const step = useRef(0);
-  const easing = useRef(0);
-  /** Where on the board (in its own, unscaled units) the middle of the view is. */
-  const viewCentre = () => {
-    const el = boardRef.current!;
-    const box = sizerRef.current!;
-    const z = committed.current;
-    return { x: (el.scrollLeft + el.clientWidth / 2 - box.offsetLeft) / z, y: (el.scrollTop + el.clientHeight / 2 - box.offsetTop) / z };
-  };
-  /**
-   * What a step shows, around the middle of the view: the whole board; the side (mat) nearest it; the half of that mat
-   * nearest it; or one Sector with its two Lanes. The Lane step snaps to the nearest Sector, or, when the view sits
-   * between the two sides, to the middle Sector of the five on the nearer side (owner, 2026-12-09). Board units.
-   */
-  const stepView = (n: number, c: { x: number; y: number }): { x: number; y: number; h: number; w: number } => {
-    const m = matsRef.current!;
-    const W = m.offsetWidth;
-    const H = m.offsetHeight;
-    if (n <= 0) return { x: W / 2, y: H / 2, h: H, w: W };
-    const g = geomRef.current;
-    if (g) {
-      // Board units to the board's own pixels.
-      const k = W / g.W;
-      const r = g.rows;
-      const lower = c.y / k > r.row + 90 / 2;
-      if (n === 1) {
-        // HALF: the path nearer the view's middle, with its edge of cards and the Sectors.
-        const y0 = lower ? r.row - 14 : 0, y1 = lower ? g.H : r.row + 90 + 14;
-        return { x: c.x, y: ((y0 + y1) / 2) * k, h: (y1 - y0) * k, w: W / 2 };
-      }
-      // LANE: that path and its Sectors, a few Sectors across, for the sprites up close.
-      const y0 = lower ? r.row - 6 : r.topStrip - 34, y1 = lower ? r.botStrip + 86 + 34 : r.row + 90 + 6;
-      return { x: c.x, y: ((y0 + y1) / 2) * k, h: (y1 - y0) * k, w: W / 4 };
-    }
-    return { x: W / 2, y: H / 2, h: H, w: W };
-  };
-  /** Go to step `n` (0-3), easing there in a fifth of a second unless `ease` is false. */
-  /** The card the zoom goes to: the cursor's, else the selected one (set each render, below the cursor's state). */
-  const focusKeyRef = useRef<string | null>(null);
-  const goStep = (n: number, ease = true) => {
-    const el = boardRef.current;
-    const m = matsRef.current;
-    const box = sizerRef.current;
-    if (!el || !m || !box || !m.offsetWidth) return;
-    n = Math.max(0, Math.min(ZOOM_STEPS.length - 1, n));
-    const c0 = viewCentre();
-    // Zooming in on the row board goes to the card under the cursor, or the one selected, when there is one: HALF then
-    // shows the path that card walks (owner, 2026-12-14: half board for the effects, lane for the sprites up close).
-    const fk = n > 0 ? focusKeyRef.current : null;
-    const fel = fk ? m.querySelector(`[data-key="${CSS.escape(fk)}"]`) : null;
-    const fr = fel?.getBoundingClientRect(), mr = m.getBoundingClientRect();
-    const v = stepView(n, fr ? { x: (fr.left + fr.width / 2 - mr.left) / committed.current, y: (fr.top + fr.height / 2 - mr.top) / committed.current } : c0);
-    // The whole board fits the window; a closer step fills the window's height with what it shows (the board is taller
-    // than wide, so each step shows the full width of its Lanes and scrolls sideways if the window is narrow).
-    const z = n === 0 ? Math.min(el.clientWidth / v.w, el.clientHeight / v.h) : el.clientHeight / v.h;
-    step.current = n;
-    if (zoomLabel.current) zoomLabel.current.textContent = ZOOM_STEPS[n]!;
-    cancelAnimationFrame(easing.current);
-    const zc = committed.current;
-    const finish = () => {
-      m.style.transform = `scale(${z})`;
-      box.style.width = `${m.offsetWidth * z}px`;
-      box.style.height = `${m.offsetHeight * z}px`;
-      el.scrollLeft = v.x * z + box.offsetLeft - el.clientWidth / 2;
-      el.scrollTop = v.y * z + box.offsetTop - el.clientHeight / 2;
-      m.style.willChange = "";
-      committed.current = z;
-      markZoom(m, z);
-    };
-    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!ease || calm) return finish();
-    // While it eases the board is one picture on the graphics card, scaled and slid: nothing is laid out or redrawn
-    // until it lands.
-    m.style.willChange = "transform";
-    const sx = el.scrollLeft - box.offsetLeft + el.clientWidth / 2;
-    const sy = el.scrollTop - box.offsetTop + el.clientHeight / 2;
-    const t0 = performance.now();
-    const frame = (t: number) => {
-      const k = Math.min(1, (t - t0) / 200);
-      const e = 1 - (1 - k) * (1 - k);
-      const zz = zc + (z - zc) * e;
-      const cx = c0.x + (v.x - c0.x) * e;
-      const cy = c0.y + (v.y - c0.y) * e;
-      // Board point (cx, cy) drawn at the middle of the view.
-      m.style.transform = `translate(${sx - cx * zz}px, ${sy - cy * zz}px) scale(${zz})`;
-      if (k < 1) easing.current = requestAnimationFrame(frame);
-      else finish();
-    };
-    easing.current = requestAnimationFrame(frame);
-  };
-  // The frame keeps the board's scaled size when the board's own size changes (a resize, a card arriving).
-  useLayoutEffect(() => {
-    const m = matsRef.current;
-    const box = sizerRef.current;
-    if (!m || !box) return;
-    const fit = () => {
-      if (m.style.willChange) return;
-      markZoom(m, committed.current);
-      m.style.transform = `scale(${committed.current})`;
-      box.style.width = `${m.offsetWidth * committed.current}px`;
-      box.style.height = `${m.offsetHeight * committed.current}px`;
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(m);
-    return () => ro.disconnect();
-  }, []);
-  // The cards' stat overlays (LiveStats in Playmat.tsx) sit on the printed stats once a card is drawn big enough to read
-  // them there, and stand out from its edge before that; --nn-z keeps the standing-out badges one size on screen.
-  const markZoom = (m: HTMLElement, z: number) => {
-    m.style.setProperty("--nn-z", String(z));
-    m.classList.toggle("nn-zin", (fitWRef.current * z * 75) / boardUnits >= 150);
-    // The whole board in view: plates and pop-out numbers keep only what reads at that size (retro.css .nn-zfull).
-    m.classList.toggle("nn-zfull", step.current === 0);
-    // Close enough that a Sector's own print reads (its rules about 2.4 of the mat's pixels tall, 11px on screen): the
-    // readable overlays step aside (owner, 2026-12-14: overlay the card's text "when it becomes unreadable").
-    m.classList.toggle("nn-zread", (fitWRef.current * z) / boardUnits >= 4.5);
-  };
-  // B7 (owner's plan, 2026-12-07): "follow": while zoomed in, the board keeps what the other side is doing in view,
-  // scrolling to the body that just moved, attacked or was hit. Off by default; remembered.
-  const [follow, setFollow] = useState(() => {
-    try {
-      return localStorage.getItem("nn-follow") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const toggleFollow = () =>
-    setFollow((f) => {
-      try {
-        localStorage.setItem("nn-follow", f ? "0" : "1");
-      } catch {
-        /* a private window */
-      }
-      return !f;
-    });
-  const seenAt = useRef(new Map<string, string>());
-  useEffect(() => {
-    const where = new Map(view.inst.map((i) => [i.id, `${i.loc}:${i.space ?? ""}:${i.slot ?? ""}`]));
-    const before = seenAt.current;
-    seenAt.current = where;
-    if (!follow || view.active === HUMAN || step.current === 0) return;
-    // the body to watch: the newest hit or roll, else one that just moved or arrived
-    const hit = [...m.fx].reverse().find((f) => f.target && (f.kind === "damage" || f.kind === "ko" || f.kind === "attack" || f.kind === "heal"))?.target;
-    const moved = [...where].find(([id, w]) => before.has(id) ? before.get(id) !== w : before.size > 0)?.[0];
-    const id = hit ?? moved;
-    if (!id) return;
-    // On the row board the sprite on its path, where the effects play; else its card.
-    const el = boardRef.current?.querySelector(`[data-key="inst:${CSS.escape(id)}"][data-kind="marker"]`) ?? boardRef.current?.querySelector(`[data-key="inst:${CSS.escape(id)}"]`);
-    if (!el) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ block: "center", inline: "center", behavior: calm ? "auto" : "smooth" });
-  }, [view, m.fx, follow, HUMAN]);
-  // A lesson starts looking at Ralph, whom it is about.
-  useEffect(() => {
-    if (!coach) return;
-    const t = setTimeout(() => {
-      const el = boardRef.current?.querySelector('[data-key="inst:ralph"]');
-      el?.scrollIntoView({ block: "center", inline: "center" });
-    }, 400);
-    return () => clearTimeout(t);
-  }, [coach]);
-  // The board's width when it fits whole (zoom 1): as wide as its column, or as tall as it, whichever is less.
-  const [fitW, setFitW] = useState(0);
-  const fitWRef = useRef(0);
-  fitWRef.current = fitW;
-  useLayoutEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    const ratio = rowRatioRef.current;
-    const measure = () => setFitW(Math.floor(Math.min(el.clientWidth, el.clientHeight * ratio) - 2));
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    // The wheel and a touchpad scroll the view (Shift + wheel: sideways); a pinch or Ctrl + wheel takes one zoom step per
-    // gesture. Scaled by the Board speed setting. No dragging and no pointer tracking (owner, 2026-12-09).
-    let pinch = 0;
-    let pinchAt = 0;
-    const wheel = (e: WheelEvent) => {
-      // Over a list that scrolls (a pop-up), the wheel scrolls it.
-      if ((e.target as Element | null)?.closest?.("[data-popover], [role=dialog]")) return;
-      e.preventDefault();
-      const k = speedRef.current;
-      const px = e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? el.clientHeight : 1;
-      if (e.ctrlKey) {
-        const now = performance.now();
-        if (now - pinchAt > 400) pinch = 0;
-        pinchAt = now;
-        pinch += e.deltaY * px;
-        if (Math.abs(pinch) > 40) {
-          goStep(step.current + (pinch < 0 ? 1 : -1));
-          pinch = 0;
-          pinchAt = now + 300;
-        }
-        return;
-      }
-      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
-      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
-      el.scrollLeft += dx * px * k * 1.6;
-      el.scrollTop += dy * px * k * 1.6;
-    };
-    // A resize keeps the step, fitted to the new window.
-    let last = `${el.clientWidth}x${el.clientHeight}`;
-    const ro = new ResizeObserver(() => {
-      const now = `${el.clientWidth}x${el.clientHeight}`;
-      if (now === last) return;
-      last = now;
-      goStep(step.current, false);
-    });
-    ro.observe(el);
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      ro.disconnect();
-      el.removeEventListener("wheel", wheel);
-      cancelAnimationFrame(easing.current);
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The board's view: its fit, zoom steps, scrolling and FOLLOW (useBoardView.ts).
+  const { matsRef, sizerRef, zoomLabel, boardRef, boardSpeed, setBoardSpeed, committed, step, goStep, focusKeyRef, follow, toggleFollow, fitW } = useBoardView({ view, fx: m.fx, HUMAN, coach, geomRef, rowRatioRef });
   /** The decision pop-up set aside to look at the board. */
   const [peek, setPeek] = useState(false);
   // The place the player last pressed: the selected card's pop-up and arrow start there.
@@ -607,7 +338,7 @@ export function Table({
     if (!sel || step.current === 0) return;
     const el = matsRef.current?.querySelector(`[data-key="${CSS.escape(sel)}"][data-kind="marker"]`) ?? matsRef.current?.querySelector(`[data-key="${CSS.escape(sel)}"]`);
     el?.scrollIntoView({ block: "nearest", inline: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [sel]);
+  }, [sel, matsRef, step]); // the two refs never change (useBoardView): named for the linter, the effect runs on `sel`
   // The keyboard and controller read cards the same way: the card under the cursor opens its pop-up while INFO is on.
   useEffect(() => {
     if (!hoverInfo || !cursor) return;
@@ -615,7 +346,7 @@ export function Table({
     if (!hit) return;
     const el = matsRef.current?.querySelector(`[data-key="${CSS.escape(cursor)}"]`) ?? document.querySelector(`[data-key="${CSS.escape(cursor)}"]`);
     setLook({ ...hit, anchor: el ?? null });
-  }, [cursor, hoverInfo]);
+  }, [cursor, hoverInfo, matsRef]); // matsRef never changes
   // A declared Move's planned destination (owner, 2026-12-11: "tapping up or down highlights the spaces in a line drawn
   // to the currently selected space"; on the one-row board, owner 2026-12-15: "movement needs to be side to side now
   // not up and down"): Left and Right move it, Confirm walks there.
@@ -734,10 +465,13 @@ export function Table({
       if (!e?.repeat) setAllOpen((o) => !o);
       return;
     }
-    if (c === "back" && (allOpen || menuOpen)) {
-      setAllOpen(false);
-      setMenuOpen(false);
-      return;
+    if (c === "back") {
+      // Back closes the menu and the all-cards view when either is open, and then does nothing else.
+      const menuWasOpen = menuRef.current?.close() ?? false;
+      if (allOpen || menuWasOpen) {
+        setAllOpen(false);
+        return;
+      }
     }
     if (inspect) {
       if (c === "back" || c === "confirm" || c === "look") setInspect(null);
@@ -1001,72 +735,22 @@ export function Table({
   const lonePass = legal.length === 1 && (legal[0]!.type === "pass_combat" || legal[0]!.type === "pass_response");
   const curtainFor = hotseat && m.turnOf !== null && m.turnOf !== viewer && !lonePass && state.winner === null ? m.turnOf : null;
   useFlip(matsRef, view, anim);
-  // The stage: the region where the fighting is (or the one asked for), kept while the board says nothing new.
-  const fighting = useMemo(() => frontline(view, turnOwner(state)), [view, state]);
-  const lastPlace = useRef<{ region: RegionId; sector: string | null }>({ region: "jungle", sector: null });
-  if (fighting) lastPlace.current = fighting;
-  const place = stage ? { region: stage, sector: null } : lastPlace.current;
-  const stageSectorId = place.sector ? (Object.values(CARD_BY_ID).find((c) => c.type === "sector" && c.name === place.sector)?.id ?? null) : null;
+  // The stage: where the fighting is, the song and its backdrop, the music, the shake (useStage.ts).
+  const { place, song, backdropRegion, backdropSector } = useStage({ view, state, stage, fx: m.fx, anim, boardRef });
   // Where each card stood, for the next frame's KO animations; a Boss's attack, or a quake, shakes the board. Read once
   // per board change, not on every redraw: each read makes the browser lay the page out again.
   useLayoutEffect(() => {
     rememberPlaces();
   }, [view]);
-  const shaken = useRef(0);
-  useEffect(() => {
-    if (!anim) return;
-    // A Bugadon's bomb shakes the board hardest.
-    const bomb = m.fx.find((f) => f.kind === "ko" && f.cardId && f.key > shaken.current && attackStyle(f.cardId).death === "bomb");
-    if (bomb) {
-      shaken.current = Math.max(...m.fx.map((f) => f.key));
-      boardRef.current?.animate([{ transform: "translate(0,0)" }, { transform: "translate(-12px,6px)" }, { transform: "translate(10px,-8px)" }, { transform: "translate(-8px,5px)" }, { transform: "translate(6px,-3px)" }, { transform: "translate(0,0)" }], { duration: 700, delay: 300 });
-      return;
-    }
-    const hit = m.fx.find((f) => f.kind === "attack" && f.by && f.key > shaken.current);
-    if (!hit) return;
-    shaken.current = Math.max(...m.fx.map((f) => f.key));
-    const c = view.inst.find((x) => x.id === hit.by)?.cardId;
-    const st = c ? attackStyle(c) : null;
-    if (st && (st.boss || st.kind === "quake")) boardRef.current?.animate([{ transform: "translate(0,0)" }, { transform: "translate(-7px,3px)" }, { transform: "translate(6px,-4px)" }, { transform: "translate(-4px,2px)" }, { transform: "translate(0,0)" }], { duration: st.boss ? 600 : 380, delay: st.boss ? 150 : 250 });
-  }, [m.fx, anim]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The music follows the fighting (owner, 2026-12-05: our own chiptune), from the first touch of the page.
-  // The songs play from the playlist through the match; the backdrop shows the Sector of the song playing (owner,
-  // 2026-12-05), or before any plays, the Sector where the fighting is.
-  const stageNumber = stageSectorId ? Number(/^ks-bs-(\d+)$/.exec(stageSectorId)?.[1] ?? 0) : 0;
-  const song = useNowPlaying();
-  const backdropSector = song ?? (stageNumber >= 108 && stageNumber <= 130 ? stageNumber : null);
-  const backdropRegion = song !== null ? (regionOfSynergy(CARD_BY_ID[`ks-bs-${song}`]?.synergy) ?? place.region) : place.region;
-  useEffect(() => {
-    setMusic("match");
-  }, []);
   const [showPlaylist, setShowPlaylist] = useState(false);
   const [showControls, setShowControls] = useState(false);
   const [fullView, setFullView] = useState<string | null>(null);
   const [loreOpen, setLoreOpen] = useState<string | null>(null);
-  useEffect(() => {
-    // Every press: the first unlocks the sound, and a later one resumes it if the browser suspended it since or starts
-    // music that stopped (audio.ts unlockAudio; a few checks a press). Kept on purpose (trigger audit, 2026-12-15).
-    const go = () => unlockAudio();
-    window.addEventListener("pointerdown", go);
-    window.addEventListener("keydown", go);
-    return () => {
-      window.removeEventListener("pointerdown", go);
-      window.removeEventListener("keydown", go);
-      setMusic(null);
-    };
-  }, []);
-  const [sound, setSound] = useState(audioSettings);
-  useEffect(() => onAudioSettings(setSound), []);
-  const [menuOpen, setMenuOpen] = useState(false);
+  // The menu keeps whether it is open and its sound sliders to itself (TableMenu.tsx); the table hands it what its
+  // entries do, read at the click.
+  const menuRef = useRef<MenuHandle>(null);
   // All your cards at once (playtester, 2026-12-08): held open with Tab, or toggled from the CARDS button.
   const [allOpen, setAllOpen] = useState(false);
-  // A click anywhere else closes the menu.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = () => setMenuOpen(false);
-    const t = setTimeout(() => window.addEventListener("click", close), 0);
-    return () => (clearTimeout(t), window.removeEventListener("click", close));
-  }, [menuOpen]);
   const litInst = sel?.startsWith("inst:") ? view.inst.find((i) => i.id === sel.slice(5)) : look?.instId ? view.inst.find((i) => i.id === look.instId) : undefined;
   const lit = new Set<string>(hover ? card(hover).genetics : litInst ? genesOf(view, litInst) : look ? card(look.cardId).genetics : []);
   const me = view.players[HUMAN]!;
@@ -1118,6 +802,28 @@ export function Table({
         ? view.players[Number(sel.split(":")[1]) as 0 | 1]!.sectors[Number(sel.split(":")[2])]
         : undefined;
 
+  // The keys as they are bound on this device, for the caps on the controls and the hints line.
+  const [binds, setBinds] = useState(DEFAULT_BINDINGS);
+  useEffect(() => {
+    // As the keys themselves do (useCommands): read now, and again whenever Controls saves a binding.
+    const read = () => setBinds(loadBindings());
+    read();
+    window.addEventListener("nn-input", read);
+    return () => window.removeEventListener("nn-input", read);
+  }, []);
+  // The device last used: a controller press turns every cap and hint to its buttons, a key press back.
+  const device = useDevice();
+  const cap = (c: Command) => capOf(binds, c, device);
+  const onPad = device === "pad";
+  const deciding = (front || generals.length > 0) && state.winner === null;
+  const hintMode: HintMode =
+    deciding && !peek ? "decision"
+    : deciding ? "peek"
+    : view.moving && sel === `inst:${view.moving}` ? "moving"
+    : pad?.mode === "target" ? "target"
+    : sel ? "menu"
+    : mine ? "idle"
+    : "waiting";
   // Moving on: Next phase, what blocks it, the Rest a spent card needs (beside the board on a wide screen, in the bottom
   // row on a phone).
   const controls = (
@@ -1125,6 +831,7 @@ export function Table({
       {pass && (
         <Button onClick={() => (act(pass.action), setSelected(null))} title="Pass the phase">
           {state.phase === "last_call" || state.phase === "end" ? "End turn" : "Next phase"} →
+          <Key k={cap("endPhase")} pad={onPad} />
         </Button>
       )}
       {!mine && state.winner === null && <p className="nn-blink nn-neon-pink text-center text-xs">{state.players[decider(state)]!.name.toUpperCase()} IS PLAYING…</p>}
@@ -1134,6 +841,28 @@ export function Table({
       )}
     </>
   );
+
+  // What the menu's entries do, read by the menu at the click (TableMenu.tsx): set anew each redraw, in a ref the
+  // menu is handed once, so the menu itself is redrawn only when one of its own props changes.
+  const menuActs = useRef<MenuActs>(null as unknown as MenuActs);
+  menuActs.current = {
+    level: chooseLevel,
+    speed: () => m.setSpeed(m.speed === 1 ? 2 : m.speed === 2 ? 0.5 : 1),
+    lore: () => setLoreOpen(LORE[0]!.slug),
+    controls: () => setShowControls(true),
+    playlist: () => setShowPlaylist(true),
+    anim: toggleAnim,
+    boardSpeed: setBoardSpeed,
+    save: () => {
+      const r = matchRecord(m.start, m.history, `${state.players[0]!.name} v ${state.players[1]!.name}, turn ${state.turn}`);
+      keepMatch(r);
+      downloadMatch(r);
+      // Also kept to train the AI from (the person's seat teaches; at one screen, both).
+      addTrainingGame(m.start, m.history, hotseat ? [0, 1] : [HUMAN], r.title);
+    },
+    debug: () => setDebug((v) => !v),
+    newGame: onNewGame,
+  };
 
   return (
     <>
@@ -1215,11 +944,15 @@ export function Table({
             moving on, then the hand as faces side by side; the turn and the log beside it (the aside, below). */}
         <div className="hidden min-h-0 gap-2 lg:col-start-1 lg:row-start-2 lg:flex lg:h-full lg:min-h-0">
           <div className="flex w-[240px] shrink-0 flex-col gap-1 overflow-y-auto">
-            {myBoss && <BossBar name={card(myBoss.cardId).name} left={heartsLeft(view, myBoss)} max={stat(view, myBoss, "hearts")} />}
-            <Seat name={me.name} xp={me.xp} dp={me.dpFree} deck={me.deck.length} discard={me.discard.length} boss={myBoss ? heartsLeft(view, myBoss) : null} active={owner === HUMAN && state.winner === null} />
+            {myBoss && <BossBar big name={card(myBoss.cardId).name} left={heartsLeft(view, myBoss)} max={stat(view, myBoss, "hearts")} />}
+            <Seat big hand={me.hand.length} name={me.name} xp={me.xp} dp={me.dpFree} deck={me.deck.length} discard={me.discard.length} boss={myBoss ? heartsLeft(view, myBoss) : null} active={owner === HUMAN && state.winner === null} />
           </div>
           <div className="nn-panel flex min-h-0 min-w-0 flex-1 flex-col p-2">
-            <p className="nn-plate nn-pixel mb-1.5 self-start !text-[10px] text-[#f2c47a]">YOUR HAND · {me.hand.length}</p>
+            <div className="mb-1.5 flex items-center gap-x-4">
+              <p className="nn-plate nn-pixel shrink-0 !text-[11px] text-[#f2c47a]">YOUR HAND · {me.hand.length}</p>
+              {/* No hints once the match is over: the keys are off then. */}
+              {state.winner === null && <KeyHints mode={hintMode} binds={binds} device={device} />}
+            </div>
             <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
               <HandList row cards={me.hand} sources={all.sources} selected={sel} onKey={onKey} onInspect={onLook} />
             </div>
@@ -1377,7 +1110,7 @@ export function Table({
               the turn, the lesson's coach and the play. */}
           {/* A lesson's coach first, where it is read (sandbox-wide passes, 2026-12-14: it sat under the fold). */}
           {coach && <div className="hidden shrink-0 lg:block">{coachBox}</div>}
-          <div className="hidden shrink-0 flex-col gap-1.5 lg:flex">
+          <div className="nn-ctl hidden shrink-0 flex-col gap-1.5 lg:flex">
         <div className="flex flex-wrap items-center gap-1">
           {remote ? (
             <span className={`nn-pixel px-1 !text-[9px] ${remote.opponentOnline ? "text-[#8bd448]" : "nn-blink text-[#ff5d8f]"}`} title="Is the other explorer connected?">
@@ -1391,111 +1124,26 @@ export function Table({
           <span className="relative">
             <Button variant="ghost" className="!py-1" onClick={() => setAllOpen((v) => !v)} aria-pressed={allOpen} title="All your cards at once, large (Tab)">
               Cards
+              <Key k={cap("cards")} pad={onPad} />
             </Button>
-            <Button variant="ghost" className="!py-1" onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen} title="Speed, sound, saving, decks and a new game">
-              Menu ▾
-            </Button>
-            {menuOpen && (
-              // Fixed to the screen's bottom-right corner, over the box it opens from: the box scrolls and would clip it.
-              <div className="nn-win nn-tablemenu fixed bottom-3 right-3 z-50 flex max-h-[calc(100dvh-24px)] w-72 flex-col gap-2 overflow-y-auto text-[16px]" role="menu" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center justify-between">
-                  <span className="nn-pixel !text-[9px] text-[#f2c47a]">MENU</span>
-                  <button type="button" onClick={() => setMenuOpen(false)} className="px-1 text-xl leading-none text-muted hover:text-[#f3973a]" aria-label="Close the menu (Esc)">
-                    ×
-                  </button>
-                </div>
-                {!hotseat && !remote && (
-                  <label className="flex items-center justify-between gap-2">
-                    <span>AI</span>
-                    <select value={level} onChange={(e) => chooseLevel(e.target.value as Level)} className="nn-pixel border-2 border-[#f3973a] bg-[#17203a] px-1 py-1 !text-[9px] text-[#f4ead2]" aria-label="AI level">
-                      <option value="easy">EASY</option>
-                      <option value="normal">NORMAL</option>
-                      <option value="hard">HARD</option>
-                    </select>
-                  </label>
-                )}
-                {!remote && (
-                  <button type="button" className="flex justify-between text-left hover:text-[#f3973a]" onClick={() => m.setSpeed(m.speed === 1 ? 2 : m.speed === 2 ? 0.5 : 1)}>
-                    <span>Opponent's speed</span>
-                    <span>{m.speed === 0.5 ? "½×" : `${m.speed}×`}</span>
-                  </button>
-                )}
-                {(["music", "sfx"] as const).map((k) => (
-                  <label key={k} className="flex items-center gap-2">
-                    <span className="w-14">{k === "music" ? "Music" : "Effects"}</span>
-                    <input type="range" min={0} max={1} step={0.05} value={sound[k]} onChange={(e) => setAudio({ [k]: Number(e.target.value) })} className="flex-1 accent-[#f3973a]" />
-                  </label>
-                ))}
-                <button type="button" className="text-left hover:text-[#f3973a]" onClick={() => (setLoreOpen(LORE[0]!.slug), setMenuOpen(false))} title="The NomNomicon's lore of the world">
-                  Lore
-                </button>
-                <button type="button" className="text-left hover:text-[#f3973a]" onClick={() => (setShowControls(true), setMenuOpen(false))} title="Keyboard and controller mappings">
-                  Controls
-                </button>
-                <button type="button" className="flex justify-between gap-2 text-left hover:text-[#f3973a]" onClick={() => (setShowPlaylist(true), setMenuOpen(false))} title="Songs on and off, shuffle or your own order">
-                  <span>Playlist</span>
-                  <span className="truncate text-[11px] text-muted">{song !== null ? `♪ ${SONGS[song]?.name}` : ""}</span>
-                </button>
-                <button type="button" className="flex justify-between text-left hover:text-[#f3973a]" onClick={toggleAnim}>
-                  <span>Animations</span>
-                  <span>{anim ? "on" : "off"}</span>
-                </button>
-                <label className="flex flex-col gap-1" title="How fast the touchpad and wheel scroll the board">
-                  <span className="flex w-full justify-between">
-                    <span>Board speed</span>
-                    <span>{boardSpeed.toFixed(1)}×</span>
-                  </span>
-                  <input type="range" min={0.5} max={3} step={0.1} value={boardSpeed} onChange={(e) => setBoardSpeed(Number(e.target.value))} className="accent-[#f3973a]" aria-label="Board scroll speed" />
-                </label>
-                <button type="button" className="flex justify-between text-left hover:text-[#f3973a]" onClick={() => setFps(!fpsOn())} title="A frame-rate counter in the corner (F3)">
-                  <span>FPS counter</span>
-                  <span>F3</span>
-                </button>
-                <hr className="border-line" />
-                {!remote && (
-                  <button
-                    type="button"
-                    className="text-left hover:text-[#f3973a]"
-                    title="Save this match as a file (it replays exactly; also a bug report)"
-                    onClick={() => {
-                      const r = matchRecord(m.start, m.history, `${state.players[0]!.name} v ${state.players[1]!.name}, turn ${state.turn}`);
-                      keepMatch(r);
-                      downloadMatch(r);
-                      // Also kept to train the AI from (the person's seat teaches; at one screen, both).
-                      addTrainingGame(m.start, m.history, hotseat ? [0, 1] : [HUMAN], r.title);
-                    }}
-                  >
-                    Save this match
-                  </button>
-                )}
-                <button type="button" className="text-left hover:text-[#f3973a]" onClick={() => setDebug((v) => !v)}>
-                  Debug console
-                </button>
-                <a href="/decks" className="hover:text-[#f3973a]">Decks</a>
-                {!remote && <a href="/online" className="hover:text-[#f3973a]">Online</a>}
-                <a href="/" className="hover:text-[#f3973a]">Title screen</a>
-                <hr className="border-line" />
-                <button type="button" className="text-left font-semibold text-[#f3973a]" onClick={() => (setMenuOpen(false), onNewGame())}>
-                  {remote ? "Back to the lobby" : "New game"}
-                </button>
-              </div>
-            )}
+            <TableMenu ref={menuRef} acts={menuActs} hotseat={hotseat} remote={!!remote} level={level} speed={m.speed} songName={song !== null ? (SONGS[song]?.name ?? "") : ""} anim={anim} boardSpeed={boardSpeed} />
           </span>
         </div>
             <div className="flex flex-col gap-1">{controls}</div>
           <div className="flex flex-wrap items-center gap-1" aria-label="Zoom">
-            <button type="button" className="nn-pixel h-7 w-7 bg-[#17203a] !text-[12px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(step.current - 1)} title="Zoom out a step (-)" aria-label="Zoom out">
+            <button type="button" className="nn-pixel h-8 w-8 bg-[#17203a] !text-[14px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(step.current - 1)} title="Zoom out a step (-)" aria-label="Zoom out">
               −
             </button>
-            <button type="button" className="nn-pixel h-7 min-w-[52px] bg-[#17203a] px-1 !text-[9px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(0)} title="The whole board (0)" aria-label="The whole board">
+            <button type="button" className="nn-pixel h-8 min-w-[64px] bg-[#17203a] px-1 !text-[11px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(0)} title="The whole board (0)" aria-label="The whole board">
               <span ref={zoomLabel}>FULL</span>
+              <Key k={cap("zoomFull")} pad={onPad} />
             </button>
-            <button type="button" className="nn-pixel h-7 w-7 bg-[#17203a] !text-[12px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(step.current + 1)} title="Zoom in a step (+)" aria-label="Zoom in">
+            <button type="button" className="nn-pixel h-8 w-8 bg-[#17203a] !text-[14px] text-[#f4ead2] hover:bg-[#f3973a] hover:text-black" onClick={() => goStep(step.current + 1)} title="Zoom in a step (+)" aria-label="Zoom in">
               +
             </button>
             <button
               type="button"
-              className={`nn-pixel h-7 px-1.5 !text-[9px] hover:bg-[#f3973a] hover:text-black ${follow ? "bg-[#2f8f1c] text-[#efffe0]" : "bg-[#17203a] text-[#f4ead2]"}`}
+              className={`nn-pixel h-8 px-2 !text-[11px] hover:bg-[#f3973a] hover:text-black ${follow ? "bg-[#1f6b12] text-[#efffe0]" : "bg-[#17203a] text-[#f4ead2]"}`}
               onClick={toggleFollow}
               aria-pressed={follow}
               title="Follow: while zoomed in, keep what the other side does in view"
@@ -1504,7 +1152,7 @@ export function Table({
             </button>
             <button
               type="button"
-              className={`nn-pixel h-7 px-1.5 !text-[9px] hover:bg-[#f3973a] hover:text-black ${hoverInfo ? "bg-[#2f8f1c] text-[#efffe0]" : "bg-[#17203a] text-[#f4ead2]"}`}
+              className={`nn-pixel h-8 px-2 !text-[11px] hover:bg-[#f3973a] hover:text-black ${hoverInfo ? "bg-[#1f6b12] text-[#efffe0]" : "bg-[#17203a] text-[#f4ead2]"}`}
               onClick={toggleHoverInfo}
               aria-pressed={hoverInfo}
               title="Card info: show a card's pop-up while the pointer is on its face"
@@ -1515,6 +1163,7 @@ export function Table({
           {/* The area jump (owner, 2026-12-10: "a button to quick toggle between field sections and your hand"): the
               cursor goes to the first card there and the side panel reads it; T or the left stick click does the same. */}
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Jump to an area (T)">
+            <Key k={cap("area")} pad={onPad} />
             {AREAS.map((a) => {
               const on = areaOf(cursor, isMine) === a.id;
               return (
@@ -1524,7 +1173,7 @@ export function Table({
                   onClick={() => jumpArea(a.id)}
                   aria-pressed={on}
                   title={`Jump to ${a.id === "mine" ? "your cards in play" : a.id === "theirs" ? "their cards in play" : a.id === "hand" ? "your hand" : "the Sectors"} (T goes through them in turn)`}
-                  className={`nn-pixel h-7 px-1.5 !text-[9px] hover:bg-[#28357a] hover:text-[#ffe14d] ${on ? "bg-[#ffe14d] text-[#04060d]" : "bg-[#17203a] text-[#f4ead2]"}`}
+                  className={`nn-pixel h-8 px-1 !text-[11px] hover:bg-[#28357a] hover:text-[#ffe14d] ${on ? "bg-[#ffe14d] text-[#04060d]" : "bg-[#17203a] text-[#f4ead2]"}`}
                 >
                   {a.name}
                 </button>
@@ -1535,24 +1184,26 @@ export function Table({
           {/* A card is read in its pop-up (owner, 2026-12-14: "the help and card info menu a pop up when you hover over
               card faces"). */}
           <div>
-            <p className="text-[13px] uppercase tracking-wide text-muted">
-              Turn {state.turn || "–"} · {state.winner !== null ? "game over" : owner === HUMAN ? "your turn" : `${state.players[owner]!.name}'s turn`}
+            <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] uppercase tracking-wide text-muted">
+              <span>
+                Turn {state.turn || "–"} · {state.winner !== null ? "game over" : owner === HUMAN ? "your turn" : `${state.players[owner]!.name}'s turn`}
+              </span>
+              {/* Where the fighting is, beside the turn (it had a line of its own, under the fold at 900px). */}
+              <span className="nn-neon-acid" title={place.sector ?? undefined}>
+                {REGION.get(place.region)!.name}
+              </span>
             </p>
-            <div className="mt-1 grid grid-cols-2 gap-0.5">
+            <div className="mt-1 grid grid-cols-3 gap-0.5">
               {PHASES.map((p) => (
                 <span
                   key={p.id}
                   title={p.label}
-                  className={`nn-pixel flex-1 truncate px-0 py-1 text-center !text-[9px] ${state.phase === p.id ? "bg-[#8bd448] text-[#06120d] shadow-[0_0_10px_rgba(139,212,72,0.8)]" : "bg-[#0f1730] text-muted"}`}
+                  className={`nn-pixel flex-1 truncate px-0 py-1 text-center !text-[11px] ${state.phase === p.id ? "bg-[#8bd448] text-[#06120d] shadow-[0_0_10px_rgba(139,212,72,0.8)]" : "bg-[#0f1730] text-muted"}`}
                 >
                   {p.label}
                 </span>
               ))}
             </div>
-            <p className="nn-pixel nn-neon-acid mt-1.5 !text-[9px]">
-              STAGE ▸ {REGION.get(place.region)!.name.toUpperCase()}
-              {place.sector && <span className="ml-1 font-sans text-[12px] normal-case text-muted">· {place.sector}</span>}
-            </p>
             {(!emptyChain(chain) || kept) && state.winner === null && (
               <div className="mt-2 hidden lg:block">
                 <ChainView
@@ -1697,27 +1348,33 @@ export function Table({
           a click works too. While a target is chosen the menu steps aside and names what is being chosen. */}
       {sel && selCard && (() => {
         const r = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
-        const left = r ? Math.min(window.innerWidth - 250, Math.max(8, r.right + 10)) : window.innerWidth / 2 - 120;
-        const top = r ? Math.min(window.innerHeight - 60 - items.length * 34, Math.max(56, r.top)) : 120;
+        const left = r ? Math.min(window.innerWidth - 290, Math.max(8, r.right + 10)) : window.innerWidth / 2 - 120;
+        const top = r ? Math.min(window.innerHeight - 60 - items.length * 42, Math.max(56, r.top)) : 120;
         const at = pad?.mode === "menu" ? pad.at : 0;
         const name = card(selCard).label ?? card(selCard).name;
         // While a Move walks or a target is chosen there is nothing to pick in the menu, only guidance: it sits in the
         // bottom-right box's corner, off the board (owner, 2026-12-15, batch 7: it covered the Sectors and units).
         const docked = (view.moving && sel === `inst:${view.moving}`) || pad?.mode === "target";
+        const abilityItems = items.filter((it) => it.intents.some((x) => x.action.type === "activate"));
+        const itemKey = (it: MenuItem, lit: boolean) => {
+          const n = abilityItems.indexOf(it);
+          const own = it.verb === "Move" ? cap("move") : it.verb === "Attack" ? cap("attack") : n >= 0 && n < 4 ? cap(`ability${n + 1}` as Command) : "";
+          return own || (lit ? cap("confirm") : "");
+        };
         return (
-          <div className="nn-panel nn-hot fixed z-[40] flex w-[240px] flex-col gap-1 p-2" style={docked ? { right: 12, bottom: 12 } : { left, top }} data-docked={docked ? "" : undefined} role="menu" aria-label={`${name}: actions`}>
-            <p className="nn-pixel truncate !text-[9px] text-[#f2c47a]">{name}</p>
+          <div className="nn-panel nn-hot fixed z-[40] flex w-[280px] flex-col gap-1 p-2" style={docked ? { right: 12, bottom: 12 } : { left, top }} data-docked={docked ? "" : undefined} role="menu" aria-label={`${name}: actions`}>
+            <p className="nn-pixel truncate !text-[11px] text-[#f2c47a]">{name}</p>
             {view.moving && sel === `inst:${view.moving}` ? (
               <p className="text-[13px] text-[#f4ead2]">
                 Moving: <b className="text-[#8bd448]">{(() => { const mi = view.inst.find((x) => x.id === view.moving); return mi ? movePointsLeft(view, mi) : 0; })()}</b> move points left.
                 <br />
-                {plan === null ? "Left and Right pick a space (the path lights up). Enter or Space stops here." : "Enter or Space walks there. Back clears the path."}
+                {plan === null ? `${cap("left")} and ${cap("right")} pick a space (the path lights up). ${cap("confirm")} stops here.` : `${cap("confirm")} walks there. ${cap("back")} clears the path.`}
               </p>
             ) : pad?.mode === "target" ? (
               <p className="text-[13px] text-[#f4ead2]">
-                {pad.verb === "Move" ? "Move: Left and Right pick the space, Enter or Space goes there." : `${pad.verb}: Left and Right pick the target, Enter or Space confirms.`}
+                {pad.verb === "Move" ? `Move: ${cap("left")} and ${cap("right")} pick the space, ${cap("confirm")} goes there.` : `${pad.verb}: ${cap("left")} and ${cap("right")} pick the target, ${cap("confirm")} confirms.`}
                 <br />
-                <span className="text-muted">Esc: back</span>
+                <span className="text-muted">{cap("back")}: back</span>
               </p>
             ) : (
               items.map((it, k) => (
@@ -1726,11 +1383,15 @@ export function Table({
                   type="button"
                   role="menuitem"
                   onClick={() => chooseItem(it)}
-                  className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-left text-[13px] ${k === at ? "bg-[#f3973a] text-black" : "bg-[#17203a] text-[#f4ead2]"}`}
+                  className={`flex min-h-9 items-center justify-between gap-2 rounded px-2 py-1 text-left text-[16px] ${k === at ? "bg-[#f3973a] text-black" : "bg-[#17203a] text-[#f4ead2]"}`}
                   title={it.intents.map((x) => x.label).join("; ")}
                 >
                   <span className="truncate">{it.verb}</span>
-                  {new Set(it.intents.map((x) => x.target).filter(Boolean)).size > 1 && <span className="shrink-0 text-[11px] opacity-80">{new Set(it.intents.map((x) => x.target).filter(Boolean)).size} targets</span>}
+                  <span className="flex shrink-0 items-center gap-2">
+                    {new Set(it.intents.map((x) => x.target).filter(Boolean)).size > 1 && <span className="text-[12px] opacity-80">{new Set(it.intents.map((x) => x.target).filter(Boolean)).size} targets</span>}
+                    {/* Its own key (Move, Attack, the abilities in order), or Choose on the lit entry. */}
+                    <Key k={itemKey(it, k === at)} light={k === at} pad={onPad} />
+                  </span>
                 </button>
               ))
             )}
@@ -1816,9 +1477,28 @@ export function Table({
 }
 
 /** A Boss's hearts as an arcade boss life bar: one block a heart, emptied as damage lands. */
-function BossBar({ name, left, max, narrowHide = false, inline = false }: { name: string; left: number; max: number; narrowHide?: boolean; inline?: boolean }) {
+function BossBar({ name, left, max, narrowHide = false, inline = false, big = false }: { name: string; left: number; max: number; narrowHide?: boolean; inline?: boolean; big?: boolean }) {
   const n = Math.min(Math.max(max, 1), 24);
   const lit = Math.round((left / Math.max(1, max)) * n);
+  const tone = lit <= n / 4 ? "bg-[#ff3b3b]" : lit <= n / 2 ? "bg-[#ff9a3c]" : "bg-[#8bd448]";
+  // `big`: beside the hand on a wide screen, sized to read like the opponent's on the board (owner, 2026-12-22: the
+  // controls and counts easy to see): the name a size up, the hearts as a number, the gauge the column's width.
+  if (big)
+    return (
+      <div className="flex shrink-0 flex-col gap-1" title={`${name}: ${left} of ${max} hearts`}>
+        <p className="nn-chip !flex max-w-full items-baseline justify-between gap-2 !whitespace-normal">
+          <span className="nn-pixel !text-[11px] leading-snug text-[#ffb27a]">⚠ BOSS ▸ {name.toUpperCase()}</span>
+          <span className={`shrink-0 text-[20px] leading-none tabular-nums ${lit <= n / 4 ? "text-[#ff6b6b]" : "text-[#ffd0da]"}`}>{left}♥</span>
+        </p>
+        <div key={left} className="nn-hazard flex w-full animate-[nn-pop_0.4s_ease-out] p-[3px] shadow-[0_0_8px_rgba(255,90,31,0.4)]">
+          <div className="flex w-full gap-[2px] bg-[#06120d] p-[2px]">
+            {Array.from({ length: n }, (_, k) => (
+              <span key={k} className={`h-[14px] flex-1 ${k < lit ? tone : "bg-[#2a3346]"}`} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
   return (
     <div className={`shrink-0 gap-0.5 ${inline ? "nn-chip items-center !gap-2" : "flex-col"} ${narrowHide ? "hidden sm:flex" : "flex"}`} title={`${name}: ${left} of ${max} hearts`}>
       <p className={`nn-pixel !text-[9px] leading-snug ${inline ? "text-[#ff8a5a]" : "nn-chip max-w-full !whitespace-normal text-[#ffb27a]"}`}>⚠ BOSS ▸ {name.toUpperCase()}{inline ? ` ${left}♥` : ""}</p>
@@ -1826,7 +1506,7 @@ function BossBar({ name, left, max, narrowHide = false, inline = false }: { name
       <div key={left} className="nn-hazard flex w-fit animate-[nn-pop_0.4s_ease-out] p-[3px] shadow-[0_0_8px_rgba(255,90,31,0.4)]">
         <div className="flex gap-[2px] bg-[#06120d] p-[2px]">
         {Array.from({ length: n }, (_, k) => (
-          <span key={k} className={`h-[10px] w-[6px] ${k < lit ? (lit <= n / 4 ? "bg-[#ff3b3b]" : lit <= n / 2 ? "bg-[#ff9a3c]" : "bg-[#8bd448]") : "bg-[#2a3346]"}`} />
+          <span key={k} className={`h-[10px] w-[6px] ${k < lit ? tone : "bg-[#2a3346]"}`} />
         ))}
         </div>
       </div>
@@ -1834,18 +1514,19 @@ function BossBar({ name, left, max, narrowHide = false, inline = false }: { name
   );
 }
 
-/** One explorer's counts: XP, free DP, deck, Discard, and their Boss's hearts. */
-function Seat({ name, xp, dp, deck, discard, boss, active }: { name: string; xp: number; dp: number; deck: number; discard: number; boss: number | null; active: boolean }) {
+/** One explorer's counts: XP, free DP, deck, Discard, and their Boss's hearts. `big`: sized up beside the hand, with the
+ *  hand's count (the Boss's hearts are on its gauge there). */
+function Seat({ name, xp, dp, deck, discard, boss, active, big = false, hand }: { name: string; xp: number; dp: number; deck: number; discard: number; boss: number | null; active: boolean; big?: boolean; hand?: number }) {
   return (
     // A Kaiju Hunter's licence (the lore's KAIJU Corp. licenses its hunters): name on a plate, XP as a lit meter.
-    <div className={`flex shrink-0 flex-col gap-0.5 px-4 py-1.5 ${active ? "nn-panel nn-hot" : ""}`}>
-      <p className="nn-pixel !text-[9px] tracking-[0.15em] text-[#f2c47a]">KAIJU HUNTER LICENCE</p>
-      <p className="nn-plate nn-pixel nn-neon-cyan !text-[10px]">
+    <div className={`flex shrink-0 flex-col ${big ? "gap-1 px-3 py-2" : "gap-0.5 px-4 py-1.5"} ${active ? "nn-panel nn-hot" : ""}`}>
+      <p className={`nn-pixel text-[#f2c47a] ${big ? "!text-[10px]" : "!text-[9px] tracking-[0.15em]"}`}>KAIJU HUNTER LICENCE</p>
+      <p className={`nn-plate nn-pixel nn-neon-cyan ${big ? "!text-[12px]" : "!text-[10px]"}`}>
         {active ? "▶ " : ""}
         {name.toUpperCase()}
       </p>
-      <p className="flex items-center gap-2 text-[14px] tabular-nums text-muted">
-        <span key={`xp${xp}`} className="nn-meter animate-[nn-pop_0.5s_ease-out]" title={`XP ${xp} of 5`}>
+      <p className={`flex items-center gap-2 tabular-nums text-muted ${big ? "text-[20px] leading-none" : "text-[14px]"}`}>
+        <span key={`xp${xp}`} className={`nn-meter animate-[nn-pop_0.5s_ease-out] ${big ? "nn-meter-big" : ""}`} title={`XP ${xp} of 5`}>
           {Array.from({ length: 5 }, (_, k) => (
             <i key={k} className={k < xp ? "on" : ""} />
           ))}
@@ -1854,10 +1535,10 @@ function Seat({ name, xp, dp, deck, discard, boss, active }: { name: string; xp:
         <span key={`dp${dp}`} className="inline-block animate-[nn-pop_0.5s_ease-out] text-[#ff5a1f]" title="Free DP">
           {dp} DP
         </span>
-        {boss !== null && <span title="Boss hearts">Boss {boss}♥</span>}
+        {boss !== null && !big && <span title="Boss hearts">Boss {boss}♥</span>}
       </p>
-      <p className="text-[12px] tabular-nums text-subtle">
-        Deck {deck} · Discard {discard}
+      <p className={`tabular-nums text-subtle ${big ? "text-[15px] leading-tight" : "text-[12px]"}`}>
+        {hand != null ? `Hand ${hand} · ` : ""}Deck {deck} · Discard {discard}
       </p>
     </div>
   );

@@ -14,6 +14,7 @@ import { LESSONS, STAGE_NAME, lessonsDone } from "@/components/game/table/tutori
 import type { RulesStage } from "@/engine/types";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { loadLive, replayLive, type LiveMatch } from "@/data/liveMatch";
 
 export const Route = createFileRoute("/")({ component: Title });
 
@@ -98,6 +99,12 @@ function Title() {
   const [level, setLevel] = useState<Level>("normal");
   const [rules, setRules] = useState<RulesStage>(3);
   const [done, setDone] = useState<number[]>([]);
+  // A match left in progress on this device (data/liveMatch.ts): the title offers to take it up again.
+  const [kept, setKept] = useState<LiveMatch | null>(null);
+  useEffect(() => {
+    const m = loadLive();
+    setKept(m && replayLive(m) ? m : null);
+  }, []);
   // The backdrop walks through every Sector of the set (owner, 2026-12-05: "use every sector as the vibe").
   const [sector, setSector] = useState(116);
   // The playlist on the title screen (owner, 2026-12-06): the backdrop follows the song while one plays.
@@ -213,6 +220,22 @@ function Title() {
               </button>
             ))}
           </div>
+          {kept && (
+            <a
+              href={`/play?${q({
+                ...(kept.kind.deck ? { deck: kept.kind.deck } : {}),
+                ...(kept.kind.vs ? { vs: kept.kind.vs } : {}),
+                ...(kept.kind.hotseat ? { hotseat: "1" } : {}),
+                ...(kept.kind.seat ? { seat: kept.kind.seat } : {}),
+                ...(kept.kind.rules ? { rules: String(kept.kind.rules) } : {}),
+                resume: "1",
+              })}`}
+              className={item}
+              data-variant="ghost"
+            >
+              Resume match · {kept.kind.hotseat ? "2 players" : "vs the AI"}, {kept.actions.length} moves in
+            </a>
+          )}
           <a href={`/play?${q({ deck: mine, vs: theirs, ...(rules < 3 ? { rules: String(rules) } : {}) })}`} className={`${item}`} data-variant="primary">
             PRESS START
           </a>

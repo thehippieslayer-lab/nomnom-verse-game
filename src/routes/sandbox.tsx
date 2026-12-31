@@ -16,7 +16,6 @@ function Page() {
         <nav className="nn-pixel ml-auto flex gap-3 !text-[9px] text-[#f2c47a]">
           <Link to="/play">PLAY</Link>
           <Link to="/decks">DECKS</Link>
-          <Link to="/debug">ENGINE</Link>
         </nav>
       </header>
       <div className="nn-layer">

@@ -17,9 +17,9 @@ import type { GameState, Inst } from "@/engine/types";
 import { memo, useMemo } from "react";
 import { Marker, Marks, PieceTag, PATHS, SectorFace, SlotCard, bandLook, primaryOf, ring, sectorNo, wellOf, type Pick } from "./Playmat";
 import TRANSITIONS from "@/data/transitions.json";
-import { ART, rowLayout, sectorWidth, spaceBox, withBoxes, type Box, type Filled, type RowLayout } from "./rowLayout";
+import { ART, JOIN_MID, JOIN_ROWS, LAND_ROWS, landTiles, rowLayout, sectorWidth, spaceBox, withBoxes, type Box, type Filled, type RowLayout, stackSide } from "./rowLayout";
 
-/** The drawn joins between two Sectors' lands (scripts/pixel-draw/transitions.py), the originals turned to the sideways
+/** The drawn joins between two Sectors' lands (scripts/pixel-draw/joins.py), the originals turned to the sideways
  * paths (owner, 2026-12-14: "I want the old ones we had edited and flipped to fit the new board"), as
  * "<ahead>-<behind>" card numbers. */
 const DRAWN = new Set<string>(TRANSITIONS);
@@ -57,7 +57,8 @@ function RowBoardView({ state, near, onInspect, pick, fx, focus, boxes }: { stat
   };
   const at = ([x, y, w, h]: Box) => ({ left: `${(x / L.W) * 100}%`, top: `${(y / L.H) * 100}%`, width: `${(w / L.W) * 100}%`, height: `${(h / L.H) * 100}%` });
   const bodies = state.inst.filter((i) => i.loc === "party" || i.loc === "nomster" || i.loc === "boss");
-  const on = (lane: 0 | 1, space: number) => bodies.filter((b) => laneOf(b) === lane && b.space === space);
+  // A Boss stands beside the end of the path it guards, not on its last space (the stands, below).
+  const on = (lane: 0 | 1, space: number) => bodies.filter((b) => b.loc !== "boss" && laneOf(b) === lane && b.space === space);
   const sectorAt = (owner: 0 | 1, index: number) => L.sectors.find((s) => s.owner === owner && s.index === index)!;
   const slot = (box: Box, body: Inst | undefined, key: string, side?: number) => (
     <div key={key} className="absolute p-[0.3%] [container-type:size]" style={at([box[0], box[1], box[2], box[3]])}>
@@ -105,47 +106,58 @@ function RowBoardView({ state, near, onInspect, pick, fx, focus, boxes }: { stat
                 ["--path" as string]: PATHS.has(n) ? `url(/board/path/${n}.png)` : "none",
                 ["--rail-bg" as string]: look.background,
                 ["--accent" as string]: look.accent,
-                // The art at the paths' one scale, in shares of the strip's height (cqh): 320 columns across, 180 rows
-                // along, its first row at the land's start (where the path comes in) and repeating along it.
+                // The art across the path at the paths' one scale (320 columns in the strip's height, cqh); along it a
+                // whole number of repeats of its 180 rows (rowLayout landTiles), so the land ends on the art's last row.
                 ["--art-w" as string]: `${((320 * ART) / st.box[3]) * 100}cqh`,
-                ["--art-h" as string]: `${((180 * ART) / st.box[3]) * 100}cqh`,
+                ["--art-h" as string]: `${100 / landTiles(s.slot[2] + 6)}cqw`,
               }}
             />
           );
         }),
       )}
 
-      {/* The drawn joins (owner, 2026-12-07: "put them on the board"), turned with their path: each strip is 56 rows of
-          the backdrops' scale, 20 over the land ahead and 36 over the one behind, its row 20 on the join. Drawn for an
-          upright Lane whose land ahead is above; here the land ahead is to the right on the near path (turned a quarter
-          right) and to the left on the far one (a quarter left). */}
+      {/* The drawn joins (owner, 2026-12-07: "put them on the board"; redrawn for the one-row board, owner 2026-12-23:
+          "redraw all the sector joins"): ground meeting ground, seen from above like the paths. A strip is JOIN_ROWS
+          rows of the lands' art along the path, JOIN_MID of them over the end of the land ahead; its file stands the
+          land ahead at the top, so it is turned a quarter right on the near path (ahead is to the right) and a quarter
+          left on the far one. Where a land's art repeats, and between two of the same Sector, the land's own seam lies
+          at the land's scale and does not move. */}
       {L.strips.flatMap((st) =>
-        L.sectors.slice(0, -1).map((a, i) => {
-          const b = L.sectors[i + 1]!;
-          const na = sectorNo(state.players[a.owner]!.sectors[a.index]!), nb = sectorNo(state.players[b.owner]!.sectors[b.index]!);
-          const key = st.dir === 1 ? `${nb}-${na}` : `${na}-${nb}`;
-          if (!DRAWN.has(key)) return null;
-          // At the lands' scale: the whole 312 columns across the path, 56 rows along.
-          const across = 312 * ART, tall = 56 * ART;
-          const edge = (a.slot[0] + a.slot[2] + b.slot[0]) / 2;
-          // Its row 20 on the boundary: the strip's middle (row 28) lies 8 rows behind it.
-          const cx = edge - st.dir * 8 * ART;
-          const clip: Box = [cx - tall / 2 - 1, st.box[1], tall + 2, st.box[3]];
-          return (
-            <div key={`join${st.lane}-${i}`} aria-hidden className="pointer-events-none absolute overflow-hidden" style={at(clip)}>
-              <div
-                className="nn-join absolute"
-                style={{
-                  left: `${((clip[2] / 2 - across / 2) / clip[2]) * 100}%`,
-                  top: `${((clip[3] / 2 - tall / 2) / clip[3]) * 100}%`,
-                  width: `${(across / clip[2]) * 100}%`,
-                  height: `${(tall / clip[3]) * 100}%`,
-                  rotate: `${st.dir * 90}deg`,
-                  ["--join" as string]: `url(/board/trans/${key}.png)`,
-                }}
-              />
-            </div>
-          );
+        L.sectors.flatMap((a, i) => {
+          const na = sectorNo(state.players[a.owner]!.sectors[a.index]!);
+          const x0 = a.slot[0] - 3, len = a.slot[2] + 6, tiles = landTiles(len);
+          const own = len / tiles / LAND_ROWS;
+          const list: { id: string; key: string; edge: number; row: number; still: boolean }[] = [];
+          for (let j = 1; j < tiles; j++) list.push({ id: `seam${i}-${j}`, key: `${na}-${na}`, edge: x0 + (len * j) / tiles, row: own, still: true });
+          const b = L.sectors[i + 1];
+          if (b) {
+            const nb = sectorNo(state.players[b.owner]!.sectors[b.index]!);
+            const edge = (a.slot[0] + a.slot[2] + b.slot[0]) / 2;
+            if (na === nb) list.push({ id: `join${i}`, key: `${na}-${na}`, edge, row: own, still: true });
+            else list.push({ id: `join${i}`, key: st.dir === 1 ? `${nb}-${na}` : `${na}-${nb}`, edge, row: ART, still: false });
+          }
+          return list.filter((j) => DRAWN.has(j.key)).map((j) => {
+            // The whole 312 columns across the path; along it, JOIN_ROWS rows of `row` board units each.
+            const across = 312 * ART, tall = JOIN_ROWS * j.row;
+            // Its row JOIN_MID on the boundary: the strip's middle lies that much off it, toward the land behind.
+            const cx = j.edge - st.dir * (JOIN_ROWS / 2 - JOIN_MID) * j.row;
+            const clip: Box = [cx - tall / 2 - 1, st.box[1], tall + 2, st.box[3]];
+            return (
+              <div key={`${j.id}-${st.lane}`} aria-hidden className="pointer-events-none absolute overflow-hidden" style={at(clip)}>
+                <div
+                  className={`nn-join absolute ${j.still ? "nn-join-still" : ""}`}
+                  style={{
+                    left: `${((clip[2] / 2 - across / 2) / clip[2]) * 100}%`,
+                    top: `${((clip[3] / 2 - tall / 2) / clip[3]) * 100}%`,
+                    width: `${(across / clip[2]) * 100}%`,
+                    height: `${(tall / clip[3]) * 100}%`,
+                    rotate: `${st.dir * 90}deg`,
+                    ["--join" as string]: `url(/board/trans/${j.key}.png)`,
+                  }}
+                />
+              </div>
+            );
+          });
         }),
       )}
 
@@ -196,7 +208,8 @@ function RowBoardView({ state, near, onInspect, pick, fx, focus, boxes }: { stat
 
       {/* Each path's spaces, standing over the pins on the card's edge. */}
       {L.strips.flatMap((st) =>
-        laneSectors(state, st.lane).flatMap((ls) => {
+        laneSectors(state, st.lane).flatMap((ls, _i, all) => {
+          const lastSpace = Math.max(...all.map((x) => x.first + x.spaces - 1));
           const s = sectorAt(ls.owner, ls.index);
           const sid = state.players[ls.owner]!.sectors[ls.index]!;
           return Array.from({ length: ls.spaces }, (_, k) => {
@@ -206,6 +219,8 @@ function RowBoardView({ state, near, onInspect, pick, fx, focus, boxes }: { stat
             const here = on(st.lane, sp);
             const box = spaceBox(s.card, st.box, ls.spaces, k, st.dir);
             const lay = rowSpace(here.length, box[2], box[3]);
+            // Several on one space: their tags in one stack beside it, inside the path (rowLayout stackSide).
+            const stackAt = here.length > 1 ? `nn-tagstack-${stackSide(sp, lastSpace, st.dir, (x) => on(st.lane, x).length > 0)}` : "";
             const well = wellOf(sid, st.lane === ls.owner);
             return (
               <div
@@ -234,9 +249,9 @@ function RowBoardView({ state, near, onInspect, pick, fx, focus, boxes }: { stat
                     tag={on(st.lane, sp - 1).length || on(st.lane, sp + 1).length ? { short: true, row: sp & 1 } : undefined}
                   />
                 ))}
-                {/* Several on one space: their tags in one stack on the path's outer edge, off the sprites and the Sectors. */}
+                {/* Several on one space: their tags in one stack beside it (stackAt, above), off the sprites, the Sectors and the card slots. */}
                 {here.length > 1 && (
-                  <span className={`nn-tagstack ${st.dir === 1 ? "nn-tagstack-down" : "nn-tagstack-up"}`}>
+                  <span className={`nn-tagstack ${stackAt}`}>
                     {here.map((b) => <PieceTag key={b.id} inst={b} state={state} short />)}
                   </span>
                 )}
@@ -245,6 +260,23 @@ function RowBoardView({ state, near, onInspect, pick, fx, focus, boxes }: { stat
           });
         }),
       )}
+
+      {/* Each Boss on its stand: above the far path's end for the near explorer's, below the near path's end for the
+          other's (owner, 2026-12-23), leaning toward the path it guards. */}
+      {([0, 1] as const).map((o) => {
+        const boss = bodies.find((b) => b.loc === "boss" && b.owner === o);
+        if (!boss) return null;
+        const box = L.bands[o].stand;
+        // Half the stand's height on a full-width stand; a crowded row narrows the stand and the sprite with it.
+        const lay = { size: Math.min(50, (box[2] / box[3]) * 56), stats: true };
+        const above = box[1] < L.rows.row;
+        return (
+          <div key={`stand${o}`} data-stand={o} className={`nn-stand pointer-events-none absolute flex justify-center ${above ? "items-end pb-[1.6%]" : "items-start pt-[0.5%]"}`} style={{ ...at(box), containerType: "size" }}>
+            {/* Its tag in the short form: the stand is at the board's edge, where a long name would be cut. */}
+            <Marker inst={boss} state={state} upright={false} pick={pick} fx={fx} focus={focus} size={lay.size} stats={lay.stats} stacked={false} tag={{ short: true, row: 0 }} />
+          </div>
+        );
+      })}
 
       {/* Each explorer's Entrance, at their own end of their path. */}
       {([0, 1] as const).map((o) => {
@@ -334,23 +366,23 @@ function FoeInfo({ state, who, at }: { state: GameState; who: 0 | 1; at: Record<
   const active = state.active === who && state.winner === null;
   return (
     <div className={`nn-foeinfo nn-panel pointer-events-none absolute flex flex-col justify-center gap-[3px] px-2 py-1 ${active ? "nn-hot" : ""}`} style={{ ...at, containerType: "inline-size" }} aria-label={`${p.name}'s counts (your opponent)`}>
-      <p className="nn-pixel m-0 !text-[length:6.5cqw] tracking-[0.12em] text-[#ff5d8f]">FOE LICENCE</p>
-      <p className="nn-plate nn-pixel m-0 truncate !text-[length:7cqw] text-[#ffb3c8]">{active ? "▶ " : ""}{p.name.toUpperCase()}</p>
-      <p className="m-0 flex items-center gap-[3cqw] text-[length:9cqw] tabular-nums">
+      <p className="nn-pixel m-0 !text-[length:max(9px,3.6cqw)] tracking-[0.12em] text-[#ff5d8f]">FOE LICENCE</p>
+      <p className="nn-plate nn-pixel m-0 truncate !text-[length:max(10px,4.2cqw)] text-[#ffb3c8]">{active ? "▶ " : ""}{p.name.toUpperCase()}</p>
+      <p className="m-0 flex items-center gap-[3cqw] text-[length:max(12px,6cqw)] tabular-nums">
         <span className="nn-meter" title={`XP ${p.xp} of 5`}>
           {Array.from({ length: 5 }, (_, k) => <i key={k} className={k < p.xp ? "on" : ""} />)}
         </span>
         <span className="text-[#8bd448]">{p.xp} XP</span>
         <span className="text-[#ff5a1f]" title="Free DP">{p.dpFree} DP</span>
       </p>
-      <p className="m-0 truncate text-[length:6.5cqw] tabular-nums text-muted">Hand {p.hand.length} · Deck {p.deck.length} · Discard {p.discard.length}</p>
+      <p className="m-0 truncate text-[length:max(11px,5cqw)] tabular-nums text-muted">Hand {p.hand.length} · Deck {p.deck.length} · Discard {p.discard.length}</p>
       {bc && bc.virtual !== "hidden" && (
         <div className="flex flex-col gap-[1.5cqw]" title={`${bc.name}: ${left} of ${max} hearts`}>
-          <p className="nn-pixel m-0 truncate !text-[length:6.5cqw] text-[#ffb27a]">⚠ BOSS ▸ {bc.name.toUpperCase()} {left}♥</p>
+          <p className="nn-pixel m-0 truncate !text-[length:max(9px,3.6cqw)] text-[#ffb27a]">⚠ BOSS ▸ {bc.name.toUpperCase()} {left}♥</p>
           <div className="nn-hazard flex w-full p-[1.2cqw]">
             <div className="flex w-full gap-[0.8cqw] bg-[#06120d] p-[0.8cqw]">
               {Array.from({ length: n }, (_, k) => (
-                <span key={k} className={`h-[5cqw] flex-1 ${k < lit ? (lit <= n / 4 ? "bg-[#ff3b3b]" : lit <= n / 2 ? "bg-[#ff9a3c]" : "bg-[#8bd448]") : "bg-[#2a3346]"}`} />
+                <span key={k} className={`h-[4cqw] flex-1 ${k < lit ? (lit <= n / 4 ? "bg-[#ff3b3b]" : lit <= n / 2 ? "bg-[#ff9a3c]" : "bg-[#8bd448]") : "bg-[#2a3346]"}`} />
               ))}
             </div>
           </div>

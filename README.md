@@ -31,18 +31,24 @@ uninstall the app and install the newest one fresh.
   Sectors, and the full game.
 - **Two players.** Hot-seat on one computer, or online: host a game from the app and share the address.
 - **Decks.** Browse and search all 167 cards, build your own deck with the deck rules checked as you go, and share it as
-  a short code. Every starter deck is included.
+  a short code. Every starter deck is included. A deck coach reads the deck you are building and says what it is short
+  of.
 - **Replays.** Watch a finished match again on a dungeon map with animated pixel characters, and save it as a video.
 - **The Sandbox.** Put any card anywhere, set the dice, play legal actions and read what each one did; save a bug report
-  with a ready-made test.
+  with a ready-made test. Ask what an action would do before you take it: the rules answer plays it out on a copy and
+  shows the card lines, rule terms and rulebook pages behind the result. A table companion keeps track of a game played
+  with the paper cards.
+- **A match is kept.** Close the game or reload the page in the middle of a match and it is there when you come back.
 - **The Lore codex.** The heroes, Nomsters and places of the NomNom Verse.
 - **Music.** The real NomNom main theme by **Can1Live** opens the title screen. Every Sector has its own chiptune song,
   and the title screen's follow-up song, "Are You Ready?", plays after the main theme.
 - **The board in one row.** The ten Sectors run across the middle, and each Party walks its own path along the top or
   the bottom, its cards beside it. Every card in play shows its name, numbers and state at the whole-board zoom; zoom
   in to half the board or one path for a closer look. Hover over a card for its text (the INFO switch turns that off).
+  Each Boss stands on its own stand at its end of the board. A card shows what holds it (a raised shield, silenced
+  Items, a Sector's rule), and a mark appears on it when one of its printed lines fires.
 
-![A match: the ten Sectors in a row across the middle, each Party on its own path with its cards beside it, your hand along the bottom, the menu at the bottom right](screenshots/play.jpg)
+![A match: the ten Sectors in a row across the middle, each Party on its own path with its cards beside it, a Boss on its stand at each end, your hand along the bottom, the menu at the bottom right](screenshots/play.jpg)
 
 ## Controls
 
@@ -147,4 +153,4 @@ Press Start 2P (CodeMan38) and VT323 (Peter Hull), both under the SIL Open Font 
 
 This digital table is an unofficial fan project.
 
-Last release: 2026-12-16.
+Last release: 2026-12-31.

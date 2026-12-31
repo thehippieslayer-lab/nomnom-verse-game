@@ -11,7 +11,7 @@
  */
 import type { RegionId } from "@/data/regions";
 import { attackStyle, pitchOf, type AttackKind, type BossSound, type DeathKind } from "./attackFx";
-import { REGION_SONG, SONGS, TITLE_SONG, arrangement, barPlan, chordTones, degreeToMidi, parseLine, type Body, type CallVoice, type DrumKey, type GearVoice, type Section, type Song, type WallSound, type Wave } from "./songs";
+import { REGION_SONG, SONGS, TITLE_SONG, arrangement, barPlan, chordTones, degreeToMidi, parseLine, type Body, type CallVoice, type BandTone, type DrumKey, type GearVoice, type Section, type Song, type WallSound, type Wave } from "./songs";
 import { FOLEY, voiceOf, type FoleyKey, type Kit } from "./voices";
 
 type Settings = { music: number; sfx: number };
@@ -113,6 +113,8 @@ let partLevel: GainNode | null = null;
 let finalOut: AudioNode | null = null;
 /** The playing song's drum tuning (songs.ts `kitTune`). */
 let drumTune = 1;
+/** The song's drums trimmed (songs.ts `drums`, in dB), as a gain. */
+let drumLevel = 1;
 let recordTap: MediaStreamAudioDestinationNode | null = null;
 
 /**
@@ -583,16 +585,17 @@ function hiss(out: AudioNode, at: number, dur: number, vol: number, freq = 2000,
 }
 
 /**
- * A note of the solo guitar (soloBus): two saws a few cents apart, a pick's click, a fast decay from the attack to the
+ * A note of the solo guitar (soloBus): two voices of the song's lead wave a few cents apart, a pick's click, a fast decay from the attack to the
  * sustain as a plucked string does, a bend up from `bendFrom` on a held note, and a vibrato that starts once the note
  * has settled. No glide between notes: a fast run is hammered on, each note at its own pitch at once.
  */
-function guitarNote(at: number, freq: number, dur: number, vol: number, bendFrom: number | undefined, vib: number) {
+function guitarNote(at: number, freq: number, dur: number, vol: number, bendFrom: number | undefined, vib: number, wave: Wave) {
   if (!ctx || !soloBus) return;
   const bendEnd = at + 0.09;
   for (const det of [-7, 6]) {
     const o = ctx.createOscillator();
-    o.type = "sawtooth";
+    // The song's own wave, never a saw (owner, 2026-12-16: "don't use any saw for leads or solo or rhythm").
+    setWave(o, wave === "saw" ? "sq" : wave, true);
     o.detune.value = det;
     if (bendFrom) {
       o.frequency.setValueAtTime(bendFrom, at);
@@ -838,6 +841,7 @@ type Drum = DrumKey;
 function drum(out: AudioNode, kind: Drum, at: number, hard = true) {
   let v = hard ? 1 : 0.55;
   // The players' hand (songs.ts `Song.hand`): each drum's lean, each hit's strength a little different.
+  if (out === beatBus) v *= drumLevel;
   if (out === beatBus && handNow) {
     at = Math.max(0, at + (handNow[kind] ?? 0) / 1000);
     if (handNow.vary) v *= 1 + handNow.vary * handRand();
@@ -1547,7 +1551,7 @@ function leadNote(L: Song["lead"], wave: Wave, at: number, f: number, len: numbe
   // (A guitar solo has its own amp and level: the solo bus.)
   if (!L.guitar) vol *= LEAD_WEIGHT[wave];
   if (L.guitar && soloBus) {
-    guitarNote(at, f, Math.max(len, six * 0.9), vol, held ? f * Math.pow(2, -2 / 12) : undefined, L.vib ?? 0.45);
+    guitarNote(at, f, Math.max(len, six * 0.9), vol, held ? f * Math.pow(2, -2 / 12) : undefined, L.vib ?? 0.45, wave);
     return;
   }
   const fat = wave === "sq" || wave === "saw" || wave === "p25" || wave === "p12";
@@ -1591,6 +1595,7 @@ export function playSound(spec: SoundSpec, at?: number) {
     CALL_VOICES[spec.voice](leadBus ?? out, t, midi(spec.midi), spec.len ?? 0.8, spec.vol ?? 0.08);
   } else if (spec.kind === "drum") {
     drumTune = spec.song !== undefined ? (songFor(spec.song).kitTune ?? 1) : 1;
+    drumLevel = spec.song !== undefined && songFor(spec.song).drums ? Math.pow(10, songFor(spec.song).drums! / 20) : 1;
     drum(beatBus, spec.drum as Drum, t, spec.hard ?? true);
   } else if (spec.kind === "foley") {
     const g = ctx.createGain();
@@ -1869,6 +1874,8 @@ function playStep(song: Song, k: number, at0: number) {
   // the drums alone, or the bass alone, before the song starts; none set keeps the shared build-up.
   const introMode = section === "intro" && !hotIntro && !song.rise ? song.intro : undefined;
   drumTune = song.kitTune ?? 1;
+  drumLevel = song.drums ? Math.pow(10, song.drums / 20) : 1;
+  bandToneNow = song.bandTone ?? "fuzz";
   handNow = song.hand;
   if (k === 0) handSeed = 1 + (song.bpm * 7919) % 100000;
   const s = k % per;
@@ -2134,9 +2141,10 @@ function playStep(song: Song, k: number, at0: number) {
     const q = s % 4;
     if (q === 0) drum(beat, "kick", fat, true);
     else {
-      // The roll deep (the reference's bass sits at 44-55 Hz): a sine for the weight, a saw an octave up for the bite.
+      // The roll deep (the reference's bass sits at 44-55 Hz): a sine for the weight, a square an octave up for the bite
+      // (no saw in the rhythm: owner, 2026-12-16).
       tone(out, fat, pitch(chord, 0) / 2, six * 0.8, "sine", 0.2 * amp, { pluck: true });
-      tone(out, fat, pitch(chord, 0), six * 0.6, "saw", (q === 1 ? 0.05 : 0.04) * amp, { pluck: true });
+      tone(out, fat, pitch(chord, 0), six * 0.6, "sq", (q === 1 ? 0.045 : 0.036) * amp, { pluck: true });
     }
     if (q === 2) drum(beat, "hat", fat, true);
     else drum(beat, "hat", fat, false);
@@ -2263,7 +2271,7 @@ function playStep(song: Song, k: number, at0: number) {
       if (section === "A2" || chorus) tone(out, startAt, f / 2, len, "tri", Math.min(0.12, L.vol * 1.6), {});
       // Hair metal: the tune doubled on a screaming lead guitar in the big parts, wide vibrato on held notes.
       // 4 dB down (owner, 2026-12-14: the leads and solos "too loud compared to the rest of the song"); was 0.07.
-      if (styles.includes("glam") && big && guitarBus) tone(guitarBus, startAt, f / 2, len, "saw", 0.044 * amp, { vib: 0.5, from });
+      if (styles.includes("glam") && big && guitarBus) tone(guitarBus, startAt, f / 2, len, BAND_TONES[bandToneNow].wave, 0.044 * amp, { vib: 0.5, from });
     }
   }
 
@@ -2373,11 +2381,14 @@ function whale(out: AudioNode, at: number, dur: number, shape: number, vol: numb
   }
 }
 
-/** A 303-style acid note: a sawtooth through a resonant low-pass whose cutoff snaps open and falls; `accent` opens it wider. */
+/**
+ * A 303-style acid note: the 303's square (its other wave; no saw in the rhythm: owner, 2026-12-16) through a resonant
+ * low-pass whose cutoff snaps open and falls; `accent` opens it wider.
+ */
 function acid(out: AudioNode, at: number, f: number, dur: number, vol: number, open: number, accent: boolean) {
   if (!ctx) return;
   const o = ctx.createOscillator();
-  o.type = "sawtooth";
+  o.type = "square";
   o.frequency.setValueAtTime(f, at);
   const lp = ctx.createBiquadFilter();
   lp.type = "lowpass";
@@ -2396,7 +2407,24 @@ function acid(out: AudioNode, at: number, f: number, dur: number, vol: number, o
   o.stop(at + dur + 0.05);
 }
 
-/** A power chord on the guitar: root, fifth and octave, two detuned sawtooths each; `mute` a short palm-muted chug. */
+/**
+ * The band's guitar tones (songs.ts `Song.bandTone`), one table: no saws (owner, 2026-12-16: "don't use any saw for
+ * leads or solo or rhythm"; four songs' bands had sounded the same: every band was the same five sawtooths). Each a wave
+ * for the strings, the strings of the chord (multiples of the root, each with its detune in cents), and how far the
+ * tone opens (a palm mute, then rung). `fuzz` a square through the drive, the classic box; `crunch` a nasal quarter
+ * pulse, mid-heavy; `twang` a triangle, round and clean-edged, the drive barely biting; `jangle` a thin pulse with a
+ * high octave, bright and chiming; `growl` a square with a low octave under, thick and dark.
+ */
+const BAND_TONES: Record<BandTone, { wave: Wave; strings: readonly (readonly [number, number])[]; mute: number; open: number }> = {
+  fuzz: { wave: "sq", strings: [[1, -6], [1, 6], [1.5, -4], [1.5, 5], [2, 0]], mute: 900, open: 4600 },
+  crunch: { wave: "p25", strings: [[1, -5], [1.5, 4], [2, -3], [2, 4]], mute: 800, open: 3600 },
+  twang: { wave: "tri", strings: [[1, 0], [1.5, -3], [2, 3], [3, 0]], mute: 1400, open: 7000 },
+  jangle: { wave: "p12", strings: [[1, -4], [1.5, 0], [2, 4], [4, 0]], mute: 1200, open: 6500 },
+  growl: { wave: "sq", strings: [[0.5, 0], [1, -7], [1, 7], [1.5, 0]], mute: 600, open: 2600 },
+};
+/** The playing song's band tone. */
+let bandToneNow: BandTone = "fuzz";
+/** A power chord on the guitar in the song's band tone (`BAND_TONES`); `mute` a short palm-muted chug. */
 function powerChord(at: number, root: number, dur: number, vol: number, mute: boolean) {
   if (!ctx || !guitarBus) return;
   if (handNow) {
@@ -2409,19 +2437,14 @@ function powerChord(at: number, root: number, dur: number, vol: number, mute: bo
   g.gain.setValueAtTime(vol * (mute ? 0.6 : 0.85), at + Math.min(dur * 0.5, 0.06));
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   // A palm mute darkens the strings before the drive.
+  const tone = BAND_TONES[bandToneNow];
   const f = ctx.createBiquadFilter();
   f.type = "lowpass";
-  f.frequency.value = mute ? 900 : 5000;
+  f.frequency.value = mute ? tone.mute : tone.open;
   f.connect(g).connect(guitarBus);
-  for (const [mult, det] of [
-    [1, -6],
-    [1, 6],
-    [1.5, -4],
-    [1.5, 5],
-    [2, 0],
-  ] as const) {
+  for (const [mult, det] of tone.strings) {
     const o = ctx.createOscillator();
-    o.type = "sawtooth";
+    setWave(o, tone.wave, true);
     o.frequency.value = root * mult;
     o.detune.value = det;
     o.connect(f);

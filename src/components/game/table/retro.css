@@ -130,6 +130,7 @@
 /* A hunter's XP: five segments, lit green. */
 .nn-retro .nn-meter { display: inline-flex; gap: 2px; }
 .nn-retro .nn-meter > i { width: 9px; height: 10px; background: #0b1020; box-shadow: inset 0 0 0 1px #3a4670; }
+.nn-retro .nn-meter-big > i { width: 13px; height: 15px; }
 .nn-retro .nn-meter > i.on { background: linear-gradient(180deg, #c6ff7e, var(--nn-orb) 55%, var(--nn-orb-dark)); box-shadow: inset 0 0 0 1px #1a0a08, 0 0 5px rgba(139, 212, 72, 0.8); }
 
 .nn-retro [class*="rounded"]:not(.nn-panel):not(.rounded-full) { border-radius: 2px !important; }
@@ -622,6 +623,9 @@
 @media (prefers-reduced-motion: reduce) {
   .nn-join::before { animation: none; }
 }
+/* A land's own seam (RowBoard): the land's pixels scattered across where its art repeats. Nothing in it moves, so it
+   takes no animation and no layer of its own. */
+.nn-join-still::before { animation: none; will-change: auto; }
 
 /* B3: a Lane's spaces as things of each Sector drawn on its path (public/board/well/<n>.png, 96x40 path pixels, at
    the path's own scale). */
@@ -1100,6 +1104,10 @@
 .nn-zfull .nn-tagstack { position: absolute; left: 50%; translate: -50% 0; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 1px; pointer-events: none; }
 .nn-zfull .nn-tagstack-down { top: calc(100% + 2px); }
 .nn-zfull .nn-tagstack-up { bottom: calc(100% + 2px); flex-direction: column-reverse; }
+/* Beside the space, inside the path's height (RowBoard stackAt): clear of the sprites, which crowd a little past the
+   space's own box. */
+.nn-zfull .nn-tagstack-right { left: calc(100% + 14px); top: 50%; translate: 0 -50%; align-items: flex-start; }
+.nn-zfull .nn-tagstack-left { left: auto; right: calc(100% + 14px); top: 50%; translate: 0 -50%; align-items: flex-end; }
 .nn-zfull .nn-tag-under { position: absolute; top: calc(100% + 1px); left: 50%; translate: -50% 0; z-index: 3; }
 .nn-zfull .nn-tag-row2 { top: calc(100% + 16px); }
 .nn-zfull .nn-tag {
@@ -1127,3 +1135,33 @@
 .nn-stat-side .nn-stat-head, .nn-stat-side .nn-stat-nums, .nn-stat-side .nn-stat-genes { flex-wrap: wrap; row-gap: 3px; }
 .nn-stat-side .nn-stat-name { flex-basis: 100%; }
 .nn-stat-side .nn-stat-nums > .ml-auto { margin-left: 0; }
+
+/* Key caps and the key hints line (Keys.tsx; owner, 2026-12-22). A cap is the key's own letter in the readable face,
+   never the pixel face: it is read at a glance beside a label. */
+.nn-key {
+  display: inline-block;
+  min-width: 1.45em;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  font-family: "VT323", ui-monospace, monospace;
+  font-size: 16px;
+  line-height: 1.05;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  background: rgba(4, 6, 13, 0.55);
+}
+/* A controller's button: round, as on the pad. */
+.nn-key-pad { border-radius: 999px; padding: 0 6px; }
+.nn-btn .nn-key, button .nn-key { margin-left: 6px; }
+.nn-btn[data-variant="primary"] .nn-key, .nn-key-light, .nn-ctl button:hover > .nn-key { background: rgba(255, 255, 255, 0.4); }
+.nn-keyhints { min-width: 0; flex: 1 1 0; display: flex; flex-wrap: wrap; max-height: 1.4em; overflow: hidden; align-items: center; gap: 2px 14px; margin: 0; font-family: "VT323", ui-monospace, monospace; font-size: 17px; line-height: 1.1; color: #cfd6e6; }
+.nn-keyhints > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.nn-keyhints .nn-key { color: #ffe14d; }
+/* The table's own control box: its labels a size up from the pixel face's 9px (measured 2026-12-22: every label there
+   was 9px). */
+.nn-retro .nn-ctl .nn-btn { font-size: 11px; }
+/* The Menu's own panel opens from inside the box: its buttons keep their size. */
+.nn-retro .nn-ctl .nn-tablemenu .nn-btn { font-size: 9px; }

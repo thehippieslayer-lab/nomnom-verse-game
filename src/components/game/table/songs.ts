@@ -49,6 +49,8 @@ export type Body = "wood" | "glass" | "bell" | "stone" | "metal" | "water" | "ai
  * `theremin` an eerie gliding wail. The voices are one table in audio.ts (`CALL_VOICES`).
  */
 export type CallVoice = "brass" | "squeeze" | "sax" | "flute" | "theremin";
+/** The band guitar's tone (`Song.bandTone`; the tones are one table in audio.ts, `BAND_TONES`). */
+export type BandTone = "fuzz" | "crunch" | "twang" | "jangle" | "growl";
 /** The sound of a song's wall (`Song.wall`). */
 export type WallSound = "saws" | "organ" | "horde" | "engine";
 /** A voice line: `line` (melody notation, one or more bars) sung by `voice` in the listed parts, starting on each of
@@ -155,6 +157,12 @@ export type Song = {
    * the loudest kind of part down when it stands more than 2 LU over the next loudest. Never a lift: the quiet parts keep their quiet.
    */
   levels?: Record<string, number>;
+  /**
+   * The song's drums, in dB (a cut): background music for a card game (owner, 2026-12-15: "it can't be overwhelmingly
+   * loud or distracting"), so where a song's hits stand far out of the sound around them (the scope's `punch`), the
+   * kit comes down under the rest. 0 when not set.
+   */
+  drums?: number;
   /** The song's loudness trim, so every song plays as loud as the others (measured; 1 when not set). */
   gain?: number;
   /**
@@ -163,6 +171,12 @@ export type Song = {
    * the quiet, eerie and gentle places.
    */
   band?: "always" | "drop" | "chorus";
+  /**
+   * The band guitar's tone (owner, 2026-12-16: "don't use any saw for leads or solo or rhythm"; four songs' bands had
+   * sounded the same): `fuzz` a square through the drive, `crunch` a nasal pulse, `twang` a round triangle, `jangle` a
+   * thin bright pulse, `growl` a square with a low octave. `fuzz` when not set.
+   */
+  bandTone?: BandTone;
   /**
    * A touch of other styles (owner, 2026-12-06: "make the music a little phonky, a little 80's hair metal, a little
    * 80's/90's thrash metal"), each added on top of the song: `phonk` an 808 cowbell riff, a gliding 808 sub bass and
@@ -249,19 +263,29 @@ export const SONGS: Record<number, Song> = {
   108: {
     // The wall (detuned synth saws), low: the machine's hum under it all.
     wall: { sound: "saws", vol: 0.065 },
-    name: "Secrets of the Deep Past", body: "metal", gain: 1.019, air: 4, bpm: 100, steps: 12, root: 45, scale: HARMONIC, chords: [0, 0, 3, 3, 5, 5, 4, 4], band: "drop", riff: { verse: "A.ab.aA.ab.c", chorus: "A..eA.A..dA." }, intro: "place", fill: "..h.ml", ending: "fade", kitTune: 1.14,
+    name: "Secrets of the Deep Past", body: "metal", gain: 0.906, air: 4, bpm: 100, steps: 12, root: 45, scale: HARMONIC, chords: [0, 0, 3, 3, 5, 5, 4, 4], band: "drop", bandTone: "twang", riff: { verse: "A.ab.aA.ab.c", chorus: "A..eA.A..dA." }, intro: "place", fill: "..h.ml", ending: "fade", kitTune: 1.14,
     // The first gear alone; then the tune over a heartbeat; then the machine. The stall: the music box and the clock.
-    form: [["A", 4, { down: "bare" }], ["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 8, { down: "bare" }], ["A", 4, { down: true }], ["A2", 8], ["B", 8], ["B", 8, { lift: 2 }]],
+    form: [["A", 4, { down: "bare" }], ["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: "bare" }], ["break", 4, { down: true }], ["A", 4, { down: true }], ["A2", 8], ["B", 8], ["B", 8, { lift: 2 }]],
     lead: { wave: "p12", vol: 0.06, vib: 0.25, echo: true },
     // A tinkerer's hands: the cogs' metal a hair ahead, the snare laid back, every strike a little different.
     hand: { metal: -5, hat: -3, snare: 9, band: 6, vary: 0.22 },
-    melody: "4 _ 2 0 2 4 | 6 _ _ 5 4 _ | 5 _ 3 1 3 5 | 7 _ _ _ . . | 7 _ 5 2 5 7 | 9 _ 7 5 4 _ | 4 6 8 _ 6 _ | 6 _ 4 2 0 _",
-    melodyB: "9 _ 8 7 8 9 | 7 _ _ _ . . | 9 _ 7 5 7 9 | 12 _ _ _ . . | 7 _ 4 2 4 7 | 9 _ 7 _ 4 _ | 6 _ 8 _ 11 _ | 13 _ _ _ . .",
-    // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "12 _ 11 9 _ 7 | 9 _ _ 8 _ _ | 10 _ 9 7 _ 5 | 7 _ _ _ _ _ | 4 _ 7 9 _ 11 | 12 _ 11 _ 9 _ | 8 _ 6 _ 4 _ | 6 _ _ _ . .",
-    bridge: "0 _ 1 2 3 4 | 5 _ _ 4 _ _ | 3 _ 5 7 10 _ | 8 _ _ 6 _ _",
+    // The tunes, new (owner, 2026-12-15: "the lead/chorus has been used in other songs before, wright a new one. A lot
+    // of your leads and chorus's are very predictable and repetitive"; its second chorus shared two bars with the
+    // Bonfire's, and every line turned the same down-and-back figure, each bar the last one a step up). The verse: the
+    // tinkerer's motif coming in off the beat (an octave leap and a turn on the raised seventh), never repeated a step
+    // up; harmonic minor's augmented second (F to G#) as the arcane colour; a sudden leap to the top in the fourth bar;
+    // a quick run in the sixth; phrases of 2, 2, 2 and 2 bars that never end in the same place; it stops on the
+    // leading tone, unresolved. The chorus, the secret: hemiola, three even beats across the 6/8 bar (the crystal's
+    // wheel against the machine's), wide leaps, a long gap of breath, the high G# once; it too ends unresolved. The
+    // second chorus turns the first inside out: starting off the beat, falling where the first rose, the hemiola
+    // climbing to the only top note at the end. The break: the misfire, notes stuttering like a teleport that will not
+    // fire.
+    melody: ". . 4 _ 7:6 4 | 2 _ _ . 1 2 | 5 _ 6 _ 5 3 | _ . . 10 _ 9 | 9 _ 8 _ . 5 | 4:5 6:7 9 _ _ . | 8 _ 6 _ 3 _ | 4 _ _ 6 _ .",
+    melodyB: "12 _ 9 _ 7 _ | _ _ 13 _ _ . | 12 _ _ 10 _ _ | . 8 9 10 _ . | 11 _ 9 _ 7 _ | 4 _ _ . . . | . . 13 _ 11 _ | 8 _ _ _ 6 _",
+    melodyB2: ". 9 _ 12 _ 9 | 13 _ _ 12 _ . | 10 _ 7 _ 5 _ | _ _ . 6 7 _ | 9 _ _ 11 _ 9 | 7 _ . . 4:5 6 | 8 _ 11 _ 13 _ | _ _ _ 11 _ .",
+    bridge: "4:4 4 . 5:4 . . | 6 _ _ _ . . | 1:1 1 . 2:1 . . | 8 _ _ 6 _ .",
     chordsB: [5, 5, 3, 3, 0, 0, 4, 4],
-    bass: { wave: "saw", vol: 0.2, pattern: "0..0..4..0.." },
+    bass: { wave: "sq", vol: 0.2, pattern: "0..0..4..0.." },
     bassB: "0..4.20..4.2",
     layers: [
       // The crystal humming under its glass, two tones beating slowly.
@@ -283,12 +307,22 @@ export const SONGS: Record<number, Song> = {
       // The clock the owner likes, through everything, the stall too.
       { sound: "tick", at: "x.....x.....", parts: ["intro", "A", "A2", "B", "break", "outro"], vol: 0.5, down: true },
       { sound: "tock", at: "...x.....x..", parts: ["intro", "A", "A2", "B", "break", "outro"], vol: 0.5, down: true },
-      { sound: "voidHum", at: "x...........", every: 2, parts: ["intro", "A", "break", "outro"], vol: 0.4, down: true },
-      { sound: "teleport", at: "......x.....", every: 4, offset: 1, parts: ["intro", "A", "A2"], vol: 0.6 },
-      { sound: "tinker", at: "x...........", every: 4, offset: 3, parts: ["intro", "A", "A2", "B"] },
+      // The void humming as the parts are gathered, and under the stall (each on its moment, 2026-12-15: they were on
+      // timers).
+      { sound: "voidHum", at: "x...........", parts: ["intro"], bar: 0, vol: 0.4 },
+      { sound: "voidHum", at: "x...........", parts: ["A"], bar: 4, vol: 0.4, down: true },
+      { sound: "voidHum", at: "x...........", parts: ["outro"], bar: 0, vol: 0.4 },
+      // Tinkering: a part fitted as the machine is built, a gear engaging as each chorus turns.
+      { sound: "tinker", at: "x...........", parts: ["intro"], bar: 2 },
+      { sound: "tinker", at: "x...........", parts: ["A2"], bar: 3 },
+      { sound: "tinker", at: "......x.....", parts: ["B"], bar: 4 },
+      // A test teleport as the machine first runs.
+      { sound: "teleport", at: "......x.....", parts: ["A2"], bar: 6, vol: 0.6 },
       // The misfire: teleports stuttering and the aether venting while the machine stalls.
-      { sound: "teleport", at: "x.....x.....", every: 2, parts: ["break"], vol: 0.55, down: true },
-      { sound: "aetherVent", at: ".........x..", every: 2, offset: 1, parts: ["break"], vol: 0.7, down: true },
+      { sound: "teleport", at: "x.....x.....", parts: ["break"], bar: 0, vol: 0.55, down: true },
+      { sound: "aetherVent", at: ".........x..", parts: ["break"], bar: 1, vol: 0.7, down: true },
+      { sound: "teleport", at: "x...........", parts: ["break"], bar: 2, vol: 0.5, down: true },
+      { sound: "aetherVent", at: ".........x..", parts: ["break"], bar: 3, vol: 0.6, down: true },
     ],
   },
   // Cliffview Labs: a great device on a snowy sea cliff at night (the card: a cannon-like machine in ice and blue);
@@ -303,16 +337,16 @@ export const SONGS: Record<number, Song> = {
   109: {
     // The wall (detuned synth saws): the Synth Wars' wall, held softer (owner, 2026-12-13: "a little loud and abrasive").
     wall: { sound: "saws", vol: 0.06 },
-    name: "Premiere Research", body: "glass", gain: 1.297, bpm: 120, root: 41, scale: LYDIAN, chords: [0, 0, 1, 1, 5, 5, 4, 1], band: "drop", riff: { verse: "A..aA..aA.aaB.a.", chorus: "A..A....A..A.B.." }, intro: "place", fill: "..s.SsSS", kitTune: 1.22,
+    name: "Premiere Research", body: "glass", gain: 1.31, bpm: 120, root: 41, scale: LYDIAN, chords: [0, 0, 1, 1, 5, 5, 4, 1], band: "drop", bandTone: "jangle", riff: { verse: "A..aA..aA.aaB.a.", chorus: "A..A....A..A.B.." }, intro: "place", fill: "..s.SsSS", kitTune: 1.22, ending: "fade",
     form: [["A", 4, { down: "bare" }], ["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4, { down: "bare" }], ["A", 4, { down: true }], ["A2", 8], ["B", 8, { alt: true }], ["break", 2, { down: "bare" }], ["B", 8, { lift: 2 }], ["A2", 8, { lift: 2 }]],
     // The experimenter: a thin pulse sliding between notes, a little vibrato; tight on the grid but by hand.
     lead: { wave: "p25", vol: 0.05, vib: 0.15, slide: true, echo: true },
     hand: { snare: 6, clap: 8, hat: -4, band: 4, lead: -3, vary: 0.16 },
     // Each bar asks and checks: repeated notes like a reading, leaps to the raised fourth (the lydian wonder).
-    melody: "0 _ 0 4 _ 2 4 _ | 7 _ . 7 6 _ 4 _ | 1 _ 1 5 _ 3 5 _ | 8 6 _ 5 _ . . . | 5 _ 5 9 _ 7 9 _ | 12 _ . 12 11 _ 9 _ | 4 6 _ 8 _ 11 _ _ | 10 8 _ 5 _ . . .",
+    melody: ". 4 _ 3 4 _ . 7 | _ _ 6 _ 4 _ . . | 5 _ _ 3 _ _ 1 _ | 2:3 5 _ . . . 8 _ | _ . 9 _ _ 7 5 _ | 4 _ 3 _ _ . . . | . . 6:8 11 _ _ 10 _ | 8 _ _ _ 3 _ . .",
     // The test: a hook held and hammered over the machine.
-    melodyB: "11 _ _ 11 13 _ 11 _ | 8 _ _ 6 _ 4 _ _ | 12 _ _ 12 14 _ 12 _ | 9 _ _ _ 7 _ . . | 7 _ _ 9 11 _ 14 _ | 14 _ _ _ 11 _ 9 _ | 8 10 _ 12 _ 10 _ _ | 8 _ _ _ . . . .",
-    melodyB2: "13 _ 11 _ 13 _ 15 _ | 15 _ _ 13 _ 11 _ _ | 14 12 _ 14 _ 16 _ _ | 16 _ _ _ 14 _ . . | 14 _ 11 9 _ 11 _ _ | 14 _ _ 16 _ _ 14 _ | 12 10 _ 8 _ 10 _ _ | 12 _ _ _ . . . .",
+    melodyB: "11 _ _ 8 _ _ 13 _ | _ _ _ _ 11 _ . . | . . 12 _ _ 9 _ 7 | _ _ . 9:10 12 _ . . | 9 _ 10 _ 11 _ _ . | . 7 _ 9 _ . 4 _ | 12 _ _ 15 _ _ . . | _ _ 12 _ 10 _ . .",
+    melodyB2: ". . 8 _ 11 _ . 13 | _ _ 12:11 8 _ . . . | 9 _ . 9 _ . 12 _ | 10 _ 9 _ _ . . . | . 11 _ _ 13 _ _ . | 11 _ 9 _ 7 _ _ . | 8 _ _ 10 _ _ 12 _ | _ _ 14 _ _ _ . .",
     chordsB: [4, 4, 5, 5, 0, 0, 1, 1],
     // A rolling bass between the kicks (Astrix), round.
     bass: { wave: "tri", vol: 0.21, pattern: ".000.000.000.040" },
@@ -332,8 +366,15 @@ export const SONGS: Record<number, Song> = {
       // The lab at night.
       // The sea wind blowing steadily, so no ping lands on silence.
       { sound: "seaWind", at: "x.......x.......", parts: ["intro", "A", "A2", "break", "outro"], vol: 0.4, down: true },
-      { sound: "sonar", at: "x...............", every: 2, parts: ["intro", "A", "A2", "break"], vol: 0.35, down: true },
-      { sound: "printer", at: "........x.......", every: 4, offset: 2, parts: ["A2", "B"] },
+      // The sonar pinging out over the dark sea, and the readout printing results after each test (each on its moment,
+      // 2026-12-15: they were on timers).
+      { sound: "sonar", at: "x...............", parts: ["intro"], bar: 0, vol: 0.35 },
+      { sound: "sonar", at: "x...............", parts: ["intro"], bar: 2, vol: 0.35 },
+      { sound: "sonar", at: "x...............", parts: ["A"], bar: 2, vol: 0.35, down: true },
+      { sound: "sonar", at: "x...............", parts: ["A"], bar: 6, vol: 0.3, down: true },
+      { sound: "sonar", at: "........x.......", parts: ["break"], bar: 1, vol: 0.35, down: true },
+      { sound: "printer", at: "........x.......", parts: ["A2"], bar: 2 },
+      { sound: "printer", at: "........x.......", parts: ["B"], bar: 6 },
       // Each test charging up in its last bar; the first fizzling out; the beam firing on the chorus's downbeat.
       { sound: "charge", at: "x...............", parts: ["B"], bar: 7, vol: 0.7 },
       { sound: "fizzle", at: "x...............", parts: ["break"], bar: 0, vol: 0.5, down: true },
@@ -351,16 +392,16 @@ export const SONGS: Record<number, Song> = {
   // shop at once; calm again; the last rush a key up; closing time (the till, the chime, the doors shut).
   110: {
     // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
-    wall: { sound: "saws", vol: 0.06 },
-    name: "All Things Dino", body: "wood", gain: 1.291, bpm: 128, root: 43, scale: MAJOR, chords: [0, 4, 5, 3, 0, 4, 3, 4], band: "drop", riff: { verse: "A.a.a.A.a.A.a.a.", chorus: "A.a...a.A.a...a." }, intro: "lead", fill: "S..S.mlL", kitTune: 1.06,
+    wall: { sound: "saws", vol: 0.09 },
+    name: "All Things Dino", body: "wood", gain: 1.266, bpm: 128, root: 43, scale: MAJOR, chords: [0, 4, 5, 3, 0, 4, 3, 4], band: "drop", bandTone: "crunch", riff: { verse: "A.a.a.A.a.A.a.a.", chorus: "A.a...a.A.a...a." }, intro: "lead", fill: "S..S.mlL", kitTune: 1.06, drums: -4, ending: "fade",
     form: [["A", 8, { down: true }], ["A", 8], ["B", 8], ["A2", 8], ["break", 4], ["B", 8, { alt: true }], ["A2", 8], ["break", 4], ["A", 8, { down: true }], ["B", 8, { lift: 2 }]],
     lead: { wave: "sq", vol: 0.05, vib: 0.1 },
     hand: { snare: 6, block: -4, band: 5, vary: 0.15 },
-    melody: "4 4 2 _ 7 _ . . | 6 6 4 _ 8 _ . . | 7 _ 5 _ 4 _ 2 _ | 3 _ 4 _ 5 _ . . | 4 4 2 _ 7 _ . . | 6 6 4 _ 9 _ 8 _ | 7 _ 6 _ 5 _ 4 3 | 4 _ 0 _ . . . .",
-    melodyB: "7 _ 7 _ 8 _ 9 _ | 10 _ _ _ 9 _ 7 _ | 7 _ 7 _ 8 _ 9 _ | 7 _ _ _ 4 _ . . | 10 _ 10 _ 9 _ 8 _ | 7 _ _ _ 5 _ 3 _ | 4 _ 5 _ 6 _ 8 _ | 7 _ _ _ . . . .",
+    melody: ". 2 4 . 9 _ 7 . | 8 _ 6 _ . . . . | . . 7 9 _ . 11 _ | 10 _ _ . 7 _ 5 _ | . 2 4 . 11 _ 9 . | 8 _ . 6 _ 4 . . | 3:5 7 _ 5 3 _ . . | 1 _ _ 6 _ . . .",
+    melodyB: "10 _ _ 7 _ _ 12 _ | _ _ _ . 10 _ 9 _ | . . 11 _ 9 _ _ 7 | _ _ 4:5 6:7 9 _ . . | 12 _ _ 10 _ _ 7 _ | _ _ 8 _ 7 _ . . | . 8 _ 11 _ _ 13 _ | _ _ 11 _ . . 8 .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "10 _ 10 _ 12 _ 14 _ | 12 _ 10 _ 9 _ 10 _ | 11 _ 9 _ 7 _ 9 _ | 7 _ _ _ . . 9 10 | 12 _ 12 _ 14 _ 12 _ | 10 _ 9 _ 10 _ 12 _ | 11 _ 13 _ 15 _ 13 _ | 14 _ _ _ . . . .",
-    bridge: "4 _ 3 _ 4 _ 7 _ | 6 5 _ _ 4 _ . . | 2 3 4 _ 5 _ 4 _ | 6 _ _ _ . . 4:5 6:7",
+    melodyB2: ". 12 _ 10 . 12 _ . | 10 _ _ _ . . 9 7 | 9 _ . 7 _ . 4 _ | _ _ _ . 2:4 7 _ . | . 10 _ 12 . 10 _ . | 7 _ 5 _ 3 _ . . | 6 _ 8 _ 11 _ 14 _ | _ _ 13 _ _ . . .",
+    bridge: "7 . 7 . 6:5 4 . . | 9 _ . . . . 2:1 0 | . 4 . 4 . 8 _ _ | 6 _ _ _ . . . .",
     chordsB: [3, 3, 0, 0, 3, 3, 4, 4],
     bass: { wave: "tri", vol: 0.34, pattern: "0.0.4.0.0.0.4.o." },
     bassB: "0.4.0.4.5.4.3.o.",
@@ -385,7 +426,7 @@ export const SONGS: Record<number, Song> = {
     ],
   },
   111: {
-    name: "You Break It, I Remake It", body: "metal", gain: 1.019, air: 8, bpm: 148, root: 38, scale: MIXO, chords: [0, 0, 0, 0, 6, 6, 3, 3], band: "drop", riff: { verse: "aaAa.aaAa.aaAa.A", chorus: "A...A...E.E.A..." }, intro: "place", fill: "s.sSsSSS", kitTune: 0.78,
+    name: "You Break It, I Remake It", body: "metal", gain: 1.182, air: 8, bpm: 148, root: 38, scale: MIXO, chords: [0, 0, 0, 0, 6, 6, 3, 3], band: "drop", bandTone: "fuzz", riff: { verse: "aaAa.aaAa.aaAa.A", chorus: "A...A...E.E.A..." }, intro: "place", fill: "s.sSsSSS", kitTune: 0.78, drums: -3,
     // Its life (pass 2, 2026-12-13): each part grows from the last (the verse the shop and the voice, the second verse
     // the guitars, the chorus the wall); a breath after the first chorus; the pull-back to its heart, the radio crackling
     // in; and two bars held still before the last chorus.
@@ -397,17 +438,17 @@ export const SONGS: Record<number, Song> = {
     // behind the kick, every hit a little different (the album reads 4-12 ms loose; ours read 1-2).
     hand: { snare: 9, clap: 10, hat: -4, metal: -3, band: 7, vary: 0.18 },
     // The record's voice: a bright square in the verses, a lead guitar for the second verse and the choruses.
-    lead: { wave: "saw", vol: 0.05, guitar: true, vib: 0.15, slide: true },
+    lead: { wave: "sq", vol: 0.05, guitar: true, vib: 0.15, slide: true },
     leadBy: { A: { wave: "p25", vol: 0.055, vib: 0.1 } },
     // Shouted more than sung: repeated notes, a chant you could yell over the shop.
-    melody: "4 4 4 _ 5 4 2 _ | 0 _ 2 2 4 _ . 2 | 4 4 4 _ 5 4 2 _ | 6 6 5 _ 4 _ . 4 | 7 7 7 _ 6 5 4 _ | 3 _ 4 4 5 _ . . | 4 4 5 _ 4 3 4 _ | 1 _ _ _ 0 _ . .",
+    melody: ". 7 _ 4 . 4 6 _ | 4 _ . . . 2 4 2 | 0 _ _ . 7 _ 6 _ | 4 _ . . . . . . | 6 6 . 8 _ . 10 _ | 9 _ 8 _ 6 _ . 4 | 5 _ 3 _ . 5 7 _ | _ _ . . 6 _ 3 _",
     // The chorus: long notes high up, the anthem.
-    melodyB: "7 _ _ _ 7 _ 10 _ | 7 _ _ _ . . 4 5 | 7 _ _ _ 7 _ 10 _ | 11 _ 10 10 7 _ . . | 6 _ _ _ 6 _ 7 _ | 9 _ _ _ . . 7 _ | 8 _ _ 7 _ 6 _ 4 | 4 _ _ _ . . . .",
-    melodyB2: "10 10 9 _ 7 _ _ _ | 7 _ 9 _ 10 _ . . | 9 _ 7 _ 4 _ _ _ | 4 _ 5 _ 7 _ . . | 8 8 7 _ 6 _ _ _ | 6 _ 7 7 9 _ . . | 8 _ _ _ 9 _ 11 _ | 11 _ _ _ . . . .",
+    melodyB: "10 _ _ 7 _ _ 9 _ | . . . . 12 _ 10 _ | 11 _ . 11 9 _ . . | . . . . 7 _ 4 _ | 13 _ _ _ 12 _ 10 _ | . . . . 8 _ 6 _ | 5:7 10 _ 12 _ _ 10 _ | 11 _ _ _ . . . .",
+    melodyB2: "7 _ 10 _ 12 _ . . | . . . . 12 12 10 _ | 9 _ _ 7 _ _ 4 _ | . . . . 4 7 9 _ | 10 _ 8 _ _ . 6 _ | . . . . 13 _ 12 _ | 10 _ . 9 _ . 7 _ | 8 _ _ _ 11 _ . .",
     // The pull-back: one guitar, slow and honest.
-    bridge: "4 _ _ _ _ _ 2 _ | 0 _ _ _ _ _ . . | 3 _ _ _ _ _ 4 _ | 5 _ _ _ 4 _ . . | 4 _ _ _ _ _ 6 _ | 7 _ _ _ _ _ . . | 6 _ _ 5 4 _ 2 _ | 4 _ _ _ _ _ . .",
+    bridge: "7 _ _ _ _ . 6 _ | 4 _ _ _ . . . . | 2 _ _ 3 _ _ 4 _ | 6 _ _ _ _ _ . . | 9 _ _ _ . 7 _ _ | 6 _ _ _ _ _ . . | 3 _ . 4 _ . 5 _ | 7 _ _ _ _ _ . .",
     chordsB: [3, 3, 0, 0, 6, 6, 3, 4],
-    bass: { wave: "saw", vol: 0.22, pattern: "0.0.0.0.0.0.0.0." },
+    bass: { wave: "sq", vol: 0.22, pattern: "0.0.0.0.0.0.0.0." },
     bassB: "0.0.0.0.0.2.4.2.",
     // Punk drive in the verses; the chorus four on the floor with the crowd's claps.
     kit: { kick: "x.....x.x.......", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x.", metal: "......x.......x." },
@@ -423,12 +464,18 @@ export const SONGS: Record<number, Song> = {
       { sound: "stick", at: "x...x...x...x...", parts: ["intro"], bar: 3, vol: 1.4 },
       // The machines lock into the record: the press on its backbeat, the tools in its gaps.
       { sound: "press", at: "....x.......x...", parts: ["A", "A2", "B"], vol: 0.55 },
-      { sound: "grinder", at: "........x.......", every: 4, offset: 2, parts: ["A", "A2"], vol: 0.7 },
-      { sound: "impactGun", at: "..........x.....", every: 4, offset: 0, parts: ["A2"] },
-      { sound: "wrench", at: "..............x.", every: 4, offset: 3, parts: ["A"] },
-      { sound: "anvil", at: "x...............", every: 2, offset: 1, parts: ["A2", "B"], vol: 0.6 },
+      // Each tool on its moment in the work (2026-12-15: they were on timers): a wrench turned at the end of each verse
+      // line, the grinder on a part, the impact gun as the second verse's guitars come in, the anvil struck as each
+      // chorus line lands.
+      { sound: "wrench", at: "..............x.", parts: ["A"], bar: 3 },
+      { sound: "wrench", at: "..............x.", parts: ["A"], bar: 7 },
+      { sound: "grinder", at: "........x.......", parts: ["A"], bar: 5, vol: 0.7 },
+      { sound: "impactGun", at: "..........x.....", parts: ["A2"], bar: 0 },
+      { sound: "grinder", at: "........x.......", parts: ["A2"], bar: 4, vol: 0.7 },
+      { sound: "anvil", at: "x...............", parts: ["A2"], bar: 7, vol: 0.6 },
+      { sound: "anvil", at: "x...............", parts: ["B"], bar: 3, vol: 0.6 },
       // Zoe's rocket launcher into each chorus, and to end it.
-      { sound: "explosion", at: "x...............", every: 8, parts: ["B"] },
+      { sound: "explosion", at: "x...............", parts: ["B"], bar: 0 },
       { sound: "rocket", at: "x...............", parts: ["outro"], bar: 3, vol: 1.2 },
     ],
   },
@@ -438,22 +485,24 @@ export const SONGS: Record<number, Song> = {
   // to hear). Noir phonk, low and sneaky. Rewritten 2026-12-14 as one walk down the alley (SONG_PLAN.md; owner:
   // "move on to the next song"), every sound on its moment: the walking bass and footsteps alone in the dark; the tune
   // in fragments over a heartbeat; the lookout's whistle (a muted sax) as the walk goes on; the deal in a doorway (a
-  // lighter flicked as each chorus begins); stopping dead while something calls from under the street (a bare part:
-  // the drip, the critters, nothing else); walking on; getting out a key up, the steps fading. The low end eased (the
+  // lighter flicked as each chorus begins); stopping dead while something calls from under the street (pulled back:
+  // a heartbeat, the drip, the critters; 2026-12-15, a bare part sat 11.6 LU under the last chorus); walking on; getting out a key up, the steps fading. The low end eased (the
   // render read 91% of it under 150 Hz) and the stabs lifted into the middle, where the alley's neon is.
   112: {
     // The wall (a low ritual drone), low: the street's dark (eased from 0.09: the low end drowned the alley).
     wall: { sound: "horde", vol: 0.05 },
-    name: "The Shadows Bite Back", body: "stone", voicing: "tense", gain: 1.027, bpm: 88, swing: 0.25, root: 40, scale: DORIAN, chords: [0, 0, 3, 3, 0, 0, 4, 4], style: ["phonk"], intro: "bass", fill: "......s.", groove: { bell: "x.....x...x.....x..x....x.x.....", bellTones: [0, 1, 3, 2], clap: "..........x....." }, kitTune: 0.9,
-    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4, { down: "bare" }], ["A", 8], ["B", 8, { alt: true }], ["A2", 8], ["B", 8, { lift: 2 }]],
+    name: "The Shadows Bite Back", body: "stone", voicing: "tense", gain: 1.017, bpm: 88, swing: 0.25, root: 40, scale: DORIAN, chords: [0, 0, 3, 3, 0, 0, 4, 4], style: ["phonk"], intro: "bass", fill: "......s.", groove: { bell: "x.....x...x.....x..x....x.x.....", bellTones: [0, 1, 3, 2], clap: "..........x....." }, kitTune: 0.9,
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4, { down: true }], ["A", 8], ["B", 8, { alt: true }], ["A2", 8], ["B", 8, { lift: 2 }]],
+    // The steps fading as the walker gets out (2026-12-15).
+    ending: "fade",
     lead: { wave: "p12", vol: 0.05, staccato: true },
     // A walker's hand: the hat a hair ahead, the snare laid back, each step a little different.
     hand: { hat: -4, snare: 10, lead: 6, vary: 0.2 },
-    melody: "0 _ . 2 3 _ . . | 4 _ 3 2 1 _ . . | 0 _ . 2 3 _ 4 _ | 5 _ 4 _ 3 _ . . | 7 _ . 6 5 _ . . | 4 _ 3 _ 2 _ . . | 4 _ 4# _ 5 _ 6 _ | 7 _ _ _ . . . .",
-    melodyB: "7 _ . 9 10 _ . . | 9 _ 8 7 6 _ . . | 8 _ . 9 10 _ 11 _ | 10 _ 8 _ 6 _ . . | 7 _ 8 _ 9 _ 10 _ | 11 _ 10 _ 9 _ 7 _ | 8 _ . 7 6 _ 4 _ | 7 _ _ _ . . . .",
+    melody: "7 . 4 . . 2 _ . | . . 3 4 . 2 . 0 | 5 _ . . 3 . 5:6 7 | _ _ . 5 . . . . | . 4 . 2 _ . -1 _ | 0 _ . . 4 4# 5 . | 8 _ . 6 _ . 4 _ | _ _ 3 _ . . . .",
+    melodyB: ". . 9 _ 10 . 7 _ | _ . 12 _ . 10 . . | 13 _ _ . 10 _ 8 _ | 6 _ . . . . . . | . 11 . 11 9 _ . 7 | _ _ 4 _ 5 . 7 . | 12 _ _ 11 _ . 10 _ | 8 _ _ _ . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "10 _ . 12 14 _ . . | 12 _ 10 9 7 _ . . | 13 _ . 10 8 _ . . | 10 _ 8 _ 6 _ . . | 7 _ 9 _ 11 _ 9 _ | 14 _ 11 _ 9 _ 7 _ | 11 _ . 13 15 _ . . | 14 _ _ _ . . . .",
-    bridge: "7 _ . 6 5 _ 4b _ | 3 _ . . 2 _ . . | 4 _ . 5 6 _ 7 _ | 6 _ 4 _ . . . .",
+    melodyB2: "14 _ . 12 _ . 10 . | . 9 10 . 12 _ _ . | . . 13 _ . 15 _ . | 13 _ 10 _ _ . . . | 11 _ . 9 . 7 _ . | . 4 . 7 . 9 . 11 | _ _ 10 _ 8 _ . . | 11 _ _ _ . . . .",
+    bridge: "7 _ _ . 5b _ 4 _ | . . . . 2 _ . . | 3 _ . 4 _ . 6 _ | 4 _ _ _ . . . .",
     chordsB: [3, 3, 6, 6, 0, 0, 4, 4],
     bass: { wave: "tri", vol: 0.3, pattern: "0...2...4...5..." },
     bassB: "0.2.4.5.4.2.1.0.",
@@ -483,31 +532,85 @@ export const SONGS: Record<number, Song> = {
   },
   // Street Top Marketplace: sunny rooftops, teal and peach, cables strung between, a BAR sign, someone in the shade with
   // a deal; "Mutations? Of course my friend-- this way please..."; buy an Item or Relic. Owner, 2026-12-08: the
-  // street-funk rework "was bad"; back to the sly, swung dorian groove it was, a lead that slides like a sales pitch,
-  // claps and a shaker, while a new direction is chosen. It starts on the drums alone. No band.
+  // street-funk rework "was bad"; the sly, swung dorian groove kept, a lead that slides like a sales pitch, claps and a
+  // shaker. Rewritten 2026-12-15 as one market day (SONG_PLAN.md: *a party at a funeral*, without the funeral, after
+  // Streetlight's band; owner: "Let's get back to the songs"): the stalls going up at dawn (awnings snapping open,
+  // crates set down, the breeze in the cables, nothing else); the first seller's pitch over a heartbeat, a buyer's sax
+  // answering in the gaps; the haggling, seller and buyer trading lines; the crowd at its peak in the chorus, a horn
+  // section shouting back at the seller and a stall bell ringing as each chorus opens; the midday lull in the shade (a
+  // bare part: the breeze in the cables, an awning stirring, the crowd far off); the last rush a key up; packing up, a
+  // toast at the BAR, the crates stacked, the day fading. The horns and a fuller wall for the busy body the plan asked
+  // for (the purest song, roughness 31); the hits by hand. Its place sounds are its own (voices.ts).
   113: {
-    // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
-    wall: { sound: "saws", vol: 0.08 },
-    name: "This Way, Please", body: "air", gain: 1.162, bpm: 122, swing: 0.18, root: 43, scale: DORIAN, chords: [0, 0, 3, 3, 0, 0, 6, 4], style: ["phonk"], intro: "drums", fill: "...x..xx", groove: { bell: "x..x..x...x....xx...x.x.x.x.x.x.", bellTones: [0, 2, 1, 3, 2, 1], clap: "......x...x....." }, form: [["A", 8], ["A2", 8], ["B", 8], ["A", 8], ["break", 4], ["B", 8, { alt: true }], ["A2", 8], ["break", 4], ["B", 8], ["B", 8, { lift: 2 }]], kitTune: 1.0,
-    lead: { wave: "p25", vol: 0.05, slide: true },
-    melody: "4 _ 2 4 5 _ 4 _ | 2 _ 0 _ 2 _ . . | 5 _ 3 5 7 _ 5 _ | 3 _ 2 _ 3 _ . . | 4 _ 2 4 5 _ 7 _ | 9 _ 7 _ 5 _ 4 _ | 6 5 _ _ 4 _ 3 _ | 2 _ _ _ 0 _ . .",
-    melodyB: "7 _ 9 _ 10 _ 9 7 | 9 _ _ _ 7 _ . . | 6 _ 8 _ 9 _ 8 6 | 8 _ _ _ 6 _ . . | 7 _ 9 _ 11 _ 9 _ | 7 _ 4 _ 2 _ 4 _ | 4 5 _ _ 6 _ 8 _ | 7 _ _ _ . . . .",
+    // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows; fuller here,
+    // a busy market.
+    wall: { sound: "saws", vol: 0.14 },
+    name: "This Way, Please", body: "air", gain: 1.162, bpm: 122, swing: 0.18, root: 43, scale: DORIAN, chords: [0, 0, 3, 3, 0, 0, 6, 4], style: ["phonk"], intro: "place", fill: "...x..xx", groove: { bell: "x..x..x...x....xx...x.x.x.x.x.x.", bellTones: [0, 2, 1, 3, 2, 1], clap: "......x...x....." }, kitTune: 1.0,
+    // The day: the first pitch, the haggling, the crowd; a deal in the shade; the haggling again, the crowd again; the
+    // midday lull; the last rush, twice, a key up.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: "bare" }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2, alt: true }]],
+    ending: "fade",
+    // Sunlight on the rooftops: the top lifted (the render read nothing over 3 kHz).
+    air: 3,
+    // The seller's voice a little wide and rough, two voices apart (the render read it pure, roughness 5).
+    lead: { wave: "p25", vol: 0.05, slide: true, uni: 16 },
+    // A street band's pocket: the shaker pushed, the clap laid back, the seller a hair behind, no two hits alike.
+    hand: { shaker: -5, clap: 12, lead: 8, vary: 0.2 },
+    melody: "4 _ _ 2 _ _ 6:5 4 | 2 _ . 0 _ . . . | . 5 _ 7 _ 5 3 _ | _ _ 1 2 _ . . . | 7 _ . . 9 _ 7 _ | 6:7 9 _ 11 _ . 9 . | 10 _ 8 _ _ 6 . . | . . 4 _ 5 _ . .",
+    melodyB: "10 _ _ 12 _ _ 9 _ | 10 _ . . . . . . | . 8 _ 10 . 13 _ _ | 12 _ 10 _ . . . . | 11 _ 9 _ _ . 6 _ | _ . 9:11 13 _ 11 _ . | 11 _ _ . 8 _ _ 6 | _ _ 4 _ . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "10 12 _ 14 _ _ 12 _ | 10 _ 7 _ . . 9 10 | 13 _ 12 10 _ _ 8 _ | 10 _ . 8 6 _ . . | 9 _ 11 13 _ _ 11 _ | 9 _ . 6 _ _ . . | 15 _ 13 11 _ _ 13 _ | 14 _ _ _ 11 _ . .",
-    bridge: "4 _ 5 _ 4 3 2 _ | 0 _ _ _ . . 4 5 | 7 _ 5 _ 4 3 2 _ | 4 _ _ _ . . . .",
+    melodyB2: ". 7 10 _ . 12 _ . | 14 _ _ _ . . . . | 13 _ 12 . 10 _ 8 . | _ . 6 _ . . . . | 9 _ _ 11 _ _ 13 _ | _ _ 11 _ 9 _ 6:7 8 | 8 _ . 6 _ . 4:3 2 | _ _ 1 2 . . . .",
+    // The deal in the shade: "Mutations? Of course my friend-- this way please...", low and sly.
+    bridge: "2 _ . 3 4 _ 6:5 4 | 3 _ _ _ . . . . | 0 _ . 1 2 _ _ . | -1 _ _ 0 _ _ . .",
     chordsB: [3, 3, 6, 6, 2, 2, 4, 4],
-    bass: { wave: "tri", vol: 0.3, pattern: "0..0..4.0..0..4." },
+    bass: { wave: "tri", vol: 0.24, pattern: "0..0..4.0..0..4." },
     bassB: "0..0..4.0.0.4.5.",
-    layers: [{ kind: "stab", wave: "p12", vol: 0.03, oct: 1, pattern: "..x..x....x..x.." }],
+    // The stalls' awnings: off-beat stabs, between the bass's hits, so the bar's sixteenths fill between the players.
+    layers: [
+      { kind: "stab", wave: "p12", vol: 0.03, oct: 1, pattern: "..x..x....x..x.." },
+      // The crowd's body as the market fills: a held, buzzing chord under the haggling and the chorus.
+      { kind: "pad", wave: "saw", vol: 0.018, parts: ["A2", "B"] },
+    ],
     kit: { kick: "x.....x...x.....", clap: "....x.......x...", shaker: "o.o.o.o.o.o.o.o." },
     kitB: { kick: "x.....x.x.x.....", clap: "....x.......x..x", shaker: "oooooooooooooooo" },
     calls: [
-      // A sly sax calling the salesman's "This way, please!" in the gaps of the verse (the crowd murmur replaced).
-      { line: ". . . . . . 11:9 7", voice: "sax", parts: ["A", "A2"], bars: [1], vol: 0.095 },
-      { line: ". . . . . . 12:10 7", voice: "sax", parts: ["A", "A2"], bars: [3], vol: 0.095 },
+      // The buyer: a sly sax answering the seller's pitch in its gaps ("This way, please!" turned back on him).
+      { line: ". . . . . . 11:9 7", voice: "sax", parts: ["A", "A2"], bars: [1], vol: 0.09 },
+      { line: ". . . . . . 12:10 7", voice: "sax", parts: ["A", "A2"], bars: [3], vol: 0.09 },
+      // The buyer leaning in to the dealer in the shade.
+      { line: ". . . . . . 9:7 4", voice: "sax", parts: ["break"], bars: [1, 3], vol: 0.08 },
+      // The haggling: the buyer's last offer as the seller's line ends.
+      { line: ". . . . . . 9:7 4", voice: "sax", parts: ["A2"], bars: [7], vol: 0.085 },
+      // The crowd at its peak: a horn section shouting back at the seller in the chorus's gaps, short and punched.
+      { line: ". . . . . 12 . 14", voice: "brass", parts: ["B"], bars: [1], vol: 0.07 },
+      { line: ". . . . . 13 . 15", voice: "brass", parts: ["B"], bars: [3], vol: 0.07 },
+      { line: ". . . . 11 13 15 _", voice: "brass", parts: ["B"], bars: [7], vol: 0.07 },
+      // The section's lower horns, a third under, as a street band voices its shouts.
+      { line: ". . . . . 10 . 12", voice: "brass", parts: ["B"], bars: [1], vol: 0.06 },
+      { line: ". . . . . 11 . 13", voice: "brass", parts: ["B"], bars: [3], vol: 0.06 },
+      { line: ". . . . 9 11 13 _", voice: "brass", parts: ["B"], bars: [7], vol: 0.06 },
     ],
     foley: [
-      { sound: "coins", at: "........x.......", every: 4, offset: 1 },
+      // Dawn: the stalls going up, awnings snapping open, crates set down, the breeze in the cables.
+      { sound: "cables", at: "x...............", parts: ["intro"], bar: 0 },
+      { sound: "crateDrop", at: "........x.......", parts: ["intro"], bar: 1 },
+      { sound: "crateDrop", at: "....x.......x...", parts: ["intro"], bar: 2, vol: 0.8 },
+      { sound: "awning", at: "........x.......", parts: ["intro"], bar: 3 },
+      // The first sale of the day, and a stall bell as each chorus opens.
+      { sound: "stallBell", at: "........x.......", parts: ["A2"], bar: 0, vol: 0.8 },
+      { sound: "stallBell", at: "x...............", parts: ["B"], bar: 0 },
+      // Coins changing hands as a deal is struck: after the buyer's answers, and in the chorus's rush.
+      { sound: "coins", at: "........x.......", parts: ["A2"], bar: 2, vol: 0.8 },
+      { sound: "coins", at: "x...............", parts: ["A2", "B"], bar: 4, vol: 0.8 },
+      // The crowd haggling, as the market fills.
+      { sound: "haggle", at: "x...............", parts: ["A2"], bar: 4, vol: 0.7 },
+      // The midday lull in the shade: the breeze in the cables, an awning stirring, the crowd far off.
+      { sound: "cables", at: "x...............", parts: ["break"], bar: 0, down: true, vol: 1.1 },
+      { sound: "awning", at: "........x.......", parts: ["break"], bar: 1, down: true, vol: 0.7 },
+      { sound: "haggle", at: "x...............", parts: ["break"], bar: 2, down: true, vol: 0.6 },
+      // The BAR sign at the end of the day: a toast, and the crates stacked.
+      { sound: "toast", at: "....x...........", parts: ["outro"], bar: 0 },
+      { sound: "crateDrop", at: "x.......x.......", parts: ["outro"], bar: 1, vol: 0.7 },
     ],
   },
   // Restful Bonfire: a campfire in a dark violet wood, a sword in a log, a pack and a bedroll; "Everyone needs a break
@@ -528,18 +631,18 @@ export const SONGS: Record<number, Song> = {
     form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["A", 4, { down: true }], ["A2", 8], ["B", 8]],
     // The storyteller: a fiddle, every note eased in, its vibrato growing into the held ones, sitting a little behind
     // the beat as a voice telling a story does; the hand drum and the friends' claps loose and uneven.
-    lead: { wave: "saw", vol: 0.05, vib: 0.35, slide: true, rise: 0.07 },
+    lead: { wave: "tri", vol: 0.05, vib: 0.35, slide: true, rise: 0.07, uni: 12 },
     hand: { lead: 18, low: 6, mid: 12, clap: 14, shaker: -6, vary: 0.26 },
-    melody: "4 _ 5 4 2 _ | 0 _ _ 2 _ _ | 3 _ 4 3 1 _ | 4 _ _ _ _ _ | 5 _ 4 2 4 _ | 5 _ _ 7 _ _ | 4 _ 2 1 2 _ | 0 _ _ _ _ _",
-    melodyB: "7 _ 8 7 5 _ | 3 _ _ 5 _ _ | 9 _ 11 9 7 _ | 9 _ _ _ _ _ | 5 _ 7 5 2 _ | 4 _ _ 5 _ _ | 6 _ 5 4 1 _ | 4 _ _ _ _ _",
-    melodyB2: "10 _ 9 7 _ 5 | 7 _ _ 3 _ _ | 9 _ 11 _ 9 7 | 4 _ _ _ _ _ | 12 _ 11 9 _ 7 | 9 _ _ 5 _ _ | 8 _ 6 4 _ 6 | 7 _ _ _ _ _",
-    bridge: "5 _ 4 3 2 _ | 1 _ _ 0 _ _ | 2 _ 3 4 5 _ | 7 _ _ _ _ _",
+    melody: "4 _ _ 2 _ 4 | 7 _ 6 . . . | 5 _ 3 _ _ 1 | 3 _ _ . . . | . . 9 7 _ 5 | . 4 _ . . . | 5 _ 4 _ 1 _ | 6:5 6 _ . . .",
+    melodyB: "7 _ 11 _ 12 _ | _ _ _ 10 _ . | 11 _ _ 9 _ 7 | _ _ . 6 7 _ | 9 _ _ . 12 _ | 11:12 11 9 _ _ . | 13 _ 10 _ 8 _ | _ _ _ 6 _ .",
+    melodyB2: ". . 12 _ 10 _ | 7 _ _ 5 _ . | 4 _ 6 _ 9 _ | 11 _ _ _ _ . | . 12 _ 11 9 _ | _ . 7 _ 5 _ | 6 _ _ 8 _ _ | 11 _ _ _ _ .",
+    bridge: "9 _ 8 _ 4 _ | 5 _ _ 2 _ . | 3 _ _ 5 _ 7 | 6 _ _ _ _ .",
     chordsB: [3, 3, 0, 0, 5, 5, 4, 4],
     bass: { wave: "tri", vol: 0.26, pattern: "0.....4....." },
     bassB: "0..4..5..4..",
     // The friends' strum, from the second verse; nothing else between the beats.
     layers: [
-      { kind: "roll", wave: "saw", vol: 0.022, oct: 1, pattern: "0.1.2.0.1.2.", parts: ["A2", "B"] },
+      { kind: "roll", wave: "p12", vol: 0.022, oct: 1, pattern: "0.1.2.0.1.2.", parts: ["A2", "B"] },
     ],
     // The beats strong and the rest left open: a hand drum on the one and the four; the chorus with the friends' claps.
     kit: { low: "x.....x.....", mid: "........o...", shaker: "o..o..o..o.." },
@@ -556,8 +659,15 @@ export const SONGS: Record<number, Song> = {
     foley: [
       { sound: "fireCrackle", at: "x.....x.....", parts: ["intro", "A", "A2", "B", "break", "outro"], down: true },
       { sound: "crickets", at: "...x........", parts: ["intro", "A", "A2", "break", "outro"], down: true },
-      { sound: "frog", at: "........x...", every: 2, parts: ["intro", "A", "A2", "break", "outro"] },
-      { sound: "owl", at: "x...........", every: 4, offset: 2, parts: ["A", "A2", "outro"] },
+      // A frog and an owl, each on its moment in the night (2026-12-15: they were on timers).
+      { sound: "frog", at: "........x...", parts: ["intro"], bar: 1 },
+      { sound: "frog", at: "........x...", parts: ["A"], bar: 3 },
+      { sound: "owl", at: "x...........", parts: ["A"], bar: 6 },
+      { sound: "owl", at: "x...........", parts: ["A2"], bar: 3 },
+      { sound: "frog", at: "........x...", parts: ["A2"], bar: 6 },
+      { sound: "frog", at: "........x...", parts: ["break"], bar: 2 },
+      { sound: "owl", at: "x...........", parts: ["outro"], bar: 1 },
+      { sound: "frog", at: "........x...", parts: ["outro"], bar: 2 },
       // Friends arriving at the fire; a foe walking past in peace while a battle sounds far off.
       { sound: "leafSteps", at: "x.....x.....", parts: ["A2"], bar: 0, vol: 1.4 },
       { sound: "leafSteps", at: "x.....x.....", parts: ["break"], bar: 1, vol: 1.2 },
@@ -567,22 +677,36 @@ export const SONGS: Record<number, Song> = {
   // ---- The Hunger ----
   // Hunger's Edge Lumber Co.: a red timber frame, logs stacked high, a chainsaw hanging, the jungle pressing in, all
   // gold light; "The jungle consumes all in its path... 'til it meets me saw!"; equipped Locals earn XP at each Rest.
-  // Owner, 2026-12-08: "hand saw rhythm, chain build up, heavy log drops, OH!". The verses are the hand saw's push and
-  // pull with the bass and the lead, a light stomp under them, no band; in the break a chainsaw is pulled and revs up over
-  // four bars; the chorus drops with the band, a heavy log on its downbeat, and the crew shouting "OH!".
+  // Owner, 2026-12-08: "hand saw rhythm, chain build up, heavy log drops, OH!"; 2026-12-12: the OH!s as horns, "Add a
+  // Tiiiimber with a tree crashing down". Rewritten 2026-12-15 as one day felling the jungle (SONG_PLAN.md: *a hero's
+  // anthem*, the crew's horns; owner: "give every song the same level of attention"): the axes notching the first trunk
+  // before any music; the hand saw's push and pull over a heartbeat; the crew joining, a wedge knocked into the cut, the
+  // trunk groaning; the chorus as the tree hits the ground, the band, the crew's "OH!" on the horns; the chainsaw
+  // pulled and revving through the break; the work again; the held breath before the biggest tree (a bare part: the
+  // wedge, the trunk groaning, nothing else); the last choruses a key up; "Tiiiimber!" and the crash. The thrash chugs
+  // gone and the wall fuller (it read harsh, roughness 86, its hits standing alone); the crew's hand on every hit.
   115: {
-    // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
-    wall: { sound: "saws", vol: 0.06 },
-    name: "'Til It Meets Me Saw", body: "wood", gain: 1.152, bpm: 124, root: 40, scale: MIXO, chords: [0, 0, 6, 6, 3, 3, 0, 0], band: "drop", riff: { verse: "a.a.A...a.a.A...", chorus: "A.....a.D.....c." }, style: ["thrash"], intro: "place", fill: "L...L.LL", groove: { dkick: "xx..xx..xx..xx.." }, form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["B", 8, { alt: true }], ["A2", 8], ["break", 4], ["B", 8], ["B", 8, { lift: 2 }]], kitTune: 0.86,
-    lead: { wave: "saw", vol: 0.042 },
-    melody: "4 _ 4 _ 2 _ 4 _ | 6 _ _ _ 4 _ . . | 6 _ 6 _ 5 _ 6 _ | 8 _ _ _ 6 _ . . | 7 _ 7 _ 6 _ 4 _ | 5 _ 4 _ 3 _ 2 _ | 0 _ 2 _ 4 _ 6 _ | 7 _ _ _ . . . .",
-    melodyB: "10 _ . 10 _ . 9 _ | 7 _ _ _ . . . . | 7 _ . 7 _ . 6 _ | 4 _ _ _ . . . . | 8 _ . 8 _ . 9 _ | 10 _ 9 _ 8 _ . . | 11 _ _ _ 10 _ 9 _ | 7 _ _ _ . . . .",
+    // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows; fuller, so
+    // the hits push through a body instead of standing alone.
+    wall: { sound: "saws", vol: 0.1 },
+    name: "'Til It Meets Me Saw", body: "wood", gain: 1.186, bpm: 124, root: 40, scale: MIXO, chords: [0, 0, 6, 6, 3, 3, 0, 0], band: "drop", bandTone: "growl", riff: { verse: "a.a.A...a.a.A...", chorus: "A.....a.D.....c." }, intro: "place", fill: "L...L.LL", kitTune: 0.86,
+    // The day: the first tree by hand; the crew; down it comes; the chainsaw; the work; down again; the held breath;
+    // the biggest tree, a key up.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: "bare" }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2, alt: true }]],
+    // A crew's hand: the stomp square, the clap and the guitars laid back, the lead a hair behind, no two hits alike.
+    hand: { kick: 0, clap: 10, band: 7, lead: 5, vary: 0.2 },
+    lead: { wave: "p12", vol: 0.042, vib: 0.15 },
+    melody: "4 _ _ 2 _ . 7 _ | _ _ 6 _ 4 . . . | 6 _ . 8 _ _ 5 _ | 3 _ _ . . 1 3 4 | 5 _ _ 7 _ _ 3 _ | _ . 2:3 5 _ . . . | 9:7 4 _ . 2 _ 0 _ | _ _ _ _ 1 _ 2 .",
+    melodyB: "10 _ _ 9 _ . 12 _ | _ _ _ 10 _ . . . | . 11 _ _ 9 . 7 _ | 4 _ 5 _ 7 _ . . | 13 _ _ . 11 _ 8 _ | _ _ . 6:8 10 _ . . | 11 _ 13 _ _ 15 _ . | _ _ 11 _ . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "12 _ . 12 _ . 10 _ | 14 _ _ _ . . . . | 11 _ . 11 _ . 9 _ | 7 _ _ _ . . . . | 13 _ . 13 _ . 10 _ | 8 _ 13 _ 10 _ . . | 11 _ _ _ 13 _ 15 _ | 14 _ _ _ . . . .",
-    bridge: "0 _ 0 _ 2 _ 2 _ | 4 _ 4 _ 6 _ 6 _ | 7 _ 7 _ 9 _ 9 _ | 10 _ _ _ 11 _ _ _",
+    melodyB2: ". . 14 _ 12 _ _ 10 | _ _ 9 _ . . . . | 11 _ . 11 _ 9 7 _ | _ . 4 _ 2 _ . . | 8 _ _ 10 _ _ 13 _ | _ _ _ 12 _ . . . | 11 _ . 8 _ . 6 _ | 8:10 11 _ _ . . . .",
+    bridge: "0 _ . 0 4 _ . . | 2 _ . 2 6 _ . 3 | 4 _ . 7 _ 9 . 10 | 11 _ _ _ 12 _ _ _",
     chordsB: [3, 3, 0, 0, 6, 6, 4, 4],
-    bass: { wave: "sq", vol: 0.28, pattern: "0...0.0.0...0.4." },
+    bass: { wave: "tri", vol: 0.3, pattern: "0...0.0.0...0.4." },
     bassB: "0.00.0.04.44.4.6",
+    // The yard's stillness held under everything, the held breath too: a soft chord, so the shape holds between the
+    // hits.
+    layers: [{ kind: "pad", wave: "tri", vol: 0.022 }],
     kit: { kick: "x.......x.......", clap: "....x.......x..." },
     kitB: { kick: "x..x..x.x..x..x.", clap: "....x.......x..." },
     // The crew's "OH!" sung by a horn section on each chord's note, in the gap after each chorus line; "Tiiiimber!" on
@@ -596,32 +720,56 @@ export const SONGS: Record<number, Song> = {
       { line: "14 _ _ _ _ _ 10 _", voice: "brass", parts: ["outro"], bars: [0], vol: 0.1 },
     ],
     foley: [
-      { sound: "handSaw", at: "x...x...x...x...", parts: ["intro", "A", "A2"], vol: 1.4 },
-      { sound: "chainBuild", at: "x...............", every: 4, parts: ["break"], vol: 1.2 },
-      { sound: "logDrop", at: "x...............", every: 4, parts: ["B"], vol: 1.4 },
+      // Dawn: axes notching the first trunk, then the hand saw takes over.
+      { sound: "axeBite", at: "x.......x.......", parts: ["intro"], bar: 0, vol: 1.2 },
+      { sound: "axeBite", at: "x...x.......x...", parts: ["intro"], bar: 1, vol: 1.2 },
+      // The hand saw's push and pull, the work's own rhythm (a heartbeat under it in the first verse).
+      { sound: "handSaw", at: "x...x...x...x...", parts: ["intro"], bar: 2, vol: 1.4 },
+      { sound: "handSaw", at: "x...x...x...x...", parts: ["intro"], bar: 3, vol: 1.4 },
+      { sound: "handSaw", at: "x...x...x...x...", parts: ["A", "A2"], down: true, vol: 1.4 },
+      // The cut closing: a wedge knocked in, the trunk groaning, and the chorus drops as the tree hits the ground.
+      { sound: "wedge", at: "x.......x.......", parts: ["A2"], bar: 6 },
+      { sound: "trunkCreak", at: "x...............", parts: ["A2"], bar: 7, vol: 1.2 },
+      { sound: "logDrop", at: "x...............", parts: ["B"], bar: 0, vol: 1.4 },
+      // Limbing the fallen trunk with the chainsaw in the chorus.
+      { sound: "chainRev", at: "........x.......", parts: ["B"], bar: 4, vol: 0.9 },
+      // The chainsaw pulled and revving up through the break.
+      { sound: "chainBuild", at: "x...............", parts: ["break"], bar: 0, vol: 1.2 },
+      // The held breath before the biggest tree: the wedge, the trunk groaning, nothing else.
+      { sound: "wedge", at: "x.......x.......", parts: ["break"], bar: 0, down: true, vol: 0.9 },
+      { sound: "trunkCreak", at: "x...............", parts: ["break"], bar: 2, down: true },
       // The tree comes down at the end (owner, 2026-12-12: "Add a Tiiiimber with a tree crashing down").
       { sound: "treeFall", at: "x...............", parts: ["outro"], bar: 1, vol: 1.3 },
-      { sound: "chainRev", at: "........x.......", every: 2, parts: ["B"], vol: 0.9 },
     ],
   },
 
   // Rain Master's Canopy: a waterfall through a deep blue rain-soaked jungle; "His banjo licks may lead you to safety
   // or call the storms..."; once a game, the storm strikes two Locals.
   // Owner, 2026-12-08: "killer banjo licks, storms, water falls, wind, lightning"; 2026-12-09: "it could be calm and
-  // welcoming, could destroy you, home of the banjo playing Rain God". Two faces: the verses are the Rain God at
-  // home, his banjo alone and unhurried over a soft roll, gentle rain and the waterfall, a hand drum and a shaker,
-  // no band; the chorus is the storm he calls, the band crashing in, thunder every other bar, his licks falling fast
-  // over a minor turn; the break is his lick turning dark between the two.
+  // welcoming, could destroy you, home of the banjo playing Rain God". Rewritten 2026-12-15 as one visit to the Rain
+  // God (SONG_PLAN.md: *a story by a fire* breaking into *a party at a funeral*; owner: "give every song the same level
+  // of attention"): the rain beginning and the waterfall before any music; his banjo at home over a heartbeat, calm and
+  // welcoming; the hand drum, thunder far off over the canopy; the storm he calls (the band, a thunderclap as it breaks
+  // and again at its height, the wind); his lick turning dark as the wind rises; welcoming again, uneasy now; the storm
+  // again; the eye of the storm (a bare part: only the rain and the wind); the storm at its worst, a key up; the calm
+  // after (his banjo alone again, the canopy dripping); the rain easing away. The wall fuller so the storm holds
+  // together (it read a shape that broke, worst 0.39, and pumped 13 dB); the players' hand.
   116: {
-    // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
-    wall: { sound: "saws", vol: 0.05 },
-    levels: { B: -2.8 }, name: "Banjo Licks and Storms", body: "water", gain: 1.471, bpm: 132, root: 43, scale: MAJOR, chords: [0, 0, 3, 3, 5, 5, 3, 4], band: "chorus", riff: { verse: "A.aaA.aaA.aaB.bb", chorus: "A...E...D...C..." }, style: ["glam"], intro: "lead", fill: "ssssSSSS", form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A", 8], ["B", 8], ["B", 8, { lift: 2 }]], kitTune: 1.04,
-    lead: { wave: "saw", vol: 0.06, oct: 1, pluck: true },
-    melody: "0 _ 2 4 _ 4 5 _ | 4 _ 2 _ 0 _ . . | 2 _ 4 5 _ 5 7 _ | 5 _ _ 4 2 _ . . | 4 _ 5 7 _ 7 9 _ | 7 _ _ 5 4 _ 2 _ | 4 _ 2 _ 1 _ 2 _ | 0 _ _ _ . . . .",
-    melodyB: "14:12 11:9 7:9 11:12 14 _ 12 _ | 11:9 7:5 4:5 7:9 7 _ . . | 12:11 9:7 5:7 9:11 12 _ 11 _ | 9:7 5:4 2:4 5:7 5 _ . . | 14:12 11:9 7:9 11:12 14 _ 16 _ | 14:12 11:12 14:12 11:9 7 _ . . | 9:7 6b:7 9:7 6b:4 2:4 6b:7 9 _ | 7 _ _ _ . . . .",
+    // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows; fuller, the
+    // storm's body.
+    wall: { sound: "saws", vol: 0.09 },
+    levels: { B: -1.8 }, name: "Banjo Licks and Storms", body: "water", gain: 1.528, bpm: 132, root: 43, scale: MAJOR, chords: [0, 0, 3, 3, 5, 5, 3, 4], band: "chorus", bandTone: "twang", riff: { verse: "A.aaA.aaA.aaB.bb", chorus: "A...E...D...C..." }, intro: "place", style: ["glam"], fill: "ssssSSSS", kitTune: 1.04, drums: -3,
+    // The visit: welcome; the storm; welcome again; the storm; its eye; its worst, a key up; the calm after.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: "bare" }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2, alt: true }], ["A", 8, { down: true }]],
+    ending: "fade",
+    // A picker's hand: the hand drum square, the snare laid back in the storm, the banjo a hair behind, each hit its own.
+    hand: { low: 0, snare: 9, band: 6, lead: 4, vary: 0.2 },
+    lead: { wave: "p25", vol: 0.06, oct: 1, pluck: true },
+    melody: ". 4 2 _ 0 _ . 4 | 7 _ _ . 6 _ 4 _ | _ . 5 _ 3 . 2 3 | 7:5 3 _ _ . . . . | . . 9 _ 7 . 4 _ | 5 _ _ 7 _ _ 9 _ | 10 _ 9 _ . 7 . 5 | 6 _ _ _ . . 4:3 1",
+    melodyB: "14:12 11:9 7 _ . 12:11 9 _ | . . 7:9 11:12 14 _ _ . | 12:10 8 _ 12:10 8 _ 5:3 1 | _ _ . . 8:10 12 _ . | 14 _ 12:10 7 _ . 10:12 14 | _ . 17:16 14 _ 12 _ . | 15:13 11:8 6 . 11:13 15 _ . | 13 _ _ _ . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "12:11 9:11 12:14 16:14 12 _ 9 _ | 11:12 14:12 11:9 7:9 12 _ . . | 15:14 12:10 8:10 12:15 12 _ 10 _ | 8:7 5:7 8:10 12:10 8 _ . . | 14:12 10:12 14:17 14:12 10 _ 14 _ | 12:10 7:10 12:14 12:10 7 _ . . | 11:13 15:13 11:8 6:8 11 _ 13 _ | 14 _ _ _ . . . .",
-    bridge: "7:9 7:5 4:5 4:2 0 _ . . | 2:4 2:0 -1:0 -1:-3 -1 _ . . | 4:5 7:9 11:12 14:12 14 _ 12 _ | 11 _ _ _ . . . .",
+    melodyB2: "9 _ . 9:11 12 . 9:7 5 | 4 _ _ . . . 7:9 11 | 12 _ 10:8 6b _ 5 . . | . 8:10 12:13 15 _ _ . . | 14:12 10 _ 14:12 10 _ . 7 | _ _ 9:10 12 _ 10 _ . | 11 _ 8 _ 6:4 1 _ . | 4 _ _ _ . . . .",
+    bridge: "7:6b 4 _ 2:1 0 _ . . | . -1:0 2 _ 6b _ 4 . | 5:4 2 _ . 0 _ -3 _ | -1 _ _ _ . . . .",
     chordsB: [5, 5, 1, 1, 3, 3, 4, 4],
     bass: { wave: "tri", vol: 0.3, pattern: "0.....4.0......." },
     bassB: "0.4.0.4.0.4.5.4.",
@@ -629,52 +777,94 @@ export const SONGS: Record<number, Song> = {
     kit: { low: "x.......x.......", shaker: "o...o...o...o..." },
     kitB: { kick: "x...x...x...x...", snare: "..x...x...x.x.x.", shaker: "oooooooooooooooo" },
     foley: [
-      { sound: "rainfall", at: "x...............", every: 2, parts: ["intro", "A", "A2", "break"], vol: 0.6 },
-      { sound: "waterfall", at: "x...............", every: 2, offset: 1, parts: ["A", "A2", "outro"] },
-      { sound: "wind", at: "........x.......", every: 2, offset: 1, parts: ["break", "B"] },
-      { sound: "thunderclap", at: "x...............", every: 2, parts: ["B"], vol: 1.3 },
-      { sound: "rainfall", at: "........x.......", parts: ["B"], vol: 1.2 },
+      // Before any music: the rain beginning, the waterfall through the trees.
+      { sound: "rainfall", at: "x...............", parts: ["intro"], bar: 0, vol: 0.5 },
+      { sound: "waterfall", at: "x...............", parts: ["intro"], bar: 2 },
+      // At home: the rain and the waterfall under his banjo, even in the heartbeat verse and the calm after.
+      { sound: "rainfall", at: "x...............", parts: ["A", "A2"], bar: 0, down: true, vol: 0.6 },
+      { sound: "waterfall", at: "x...............", parts: ["A", "A2"], bar: 4, down: true },
+      // Thunder far off over the canopy: the storm coming.
+      { sound: "farThunder", at: "x...............", parts: ["A2"], bar: 6 },
+      // The storm: a thunderclap as it breaks and at its height, the rain hard, the wind tearing through.
+      { sound: "thunderclap", at: "x...............", parts: ["B"], bar: 0, vol: 1.3 },
+      { sound: "rainfall", at: "........x.......", parts: ["B"], bar: 1, vol: 1.2 },
+      { sound: "wind", at: "x...............", parts: ["B"], bar: 3 },
+      { sound: "thunderclap", at: "x...............", parts: ["B"], bar: 4, vol: 1.1 },
+      // The wind rising as his lick turns dark, and the eye of the storm: only the rain and the wind.
+      { sound: "wind", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "rainfall", at: "x...............", parts: ["break"], bar: 2, down: true, vol: 0.8 },
+      // The calm after: the canopy dripping, the rain easing away.
+      { sound: "leafDrip", at: "x.......x.......", parts: ["A"], bar: 2, down: true },
+      { sound: "leafDrip", at: "....x...........", parts: ["outro"], bar: 0 },
+      { sound: "leafDrip", at: "x...............", parts: ["outro"], bar: 2, vol: 0.7 },
     ],
   },
 
 
   // Whispering Swamplands: a murky green swamp, reeds, lily pads, fog; no flavour text, only its grip (ENTER: you may
   // be stuck; REST: take 1 Damage). Acid jungle (the owner's reference, an acid-jungle breakbeat, measured: 160 bpm, a
-  // broken beat, a squelching 303 on F, C and A): the swamp bubbling and sucking at your boots, in D minor (which holds
-  // those three notes). A bending sine lead like a whisper and a low drone pad float over the fast break. No band.
-  // Owner, 2026-12-08: "creepy, ethereal, calls from the dark echo". The verse is single calls with empty bars after
-  // them, so each call comes back out of the dark; a flattened fifth in them; a high ghostly pad over the low drone; the
-  // acid break underneath as before.
+  // broken beat, a squelching 303 on F, C and A), in D minor. Owner, 2026-12-08: "creepy, ethereal, calls from the dark
+  // echo"; 2026-12-09: "add deep bull frogs, raven caws, spooky laughing". Rewritten 2026-12-15 as one walk lost in the
+  // fog (SONG_PLAN.md: *a ritual*, acid jungle; owner: "give every song the same level of attention"): the swamp before
+  // any music (reeds, a glug, a mosquito, a bullfrog); lost, a call into the fog over a heartbeat and something
+  // answering out of the dark on the theremin; it answers nearer, the bullfrogs and a raven; the acid break as it
+  // circles closer, the bog heaving, the cackle; still lost, deeper; the fog thickest (a bare part: the glug and a
+  // mosquito, nothing else) as it is right beside you; the chase a step up; the fog lifting, a raven flying off. Every
+  // sound on its moment (they were on timers); the top opened a little (the render read none over 3 kHz).
   117: {
     // The wall (a low ritual drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "horde", vol: 0.08 },
-    name: "Whispers in the Reeds", body: "water", voicing: "tense", gain: 1.362, bpm: 160, root: 38, scale: MINOR, chords: [0, 0, 2, 2, 0, 0, 4, 6], style: ["acid"], intro: "place", fill: ".b.b.bbb", form: [["A", 8], ["B", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["B", 8, { lift: 1 }]], kitTune: 0.8,
+    name: "Whispers in the Reeds", body: "water", voicing: "tense", gain: 1.335, bpm: 160, root: 38, scale: MINOR, chords: [0, 0, 2, 2, 0, 0, 4, 6], style: ["acid"], intro: "place", fill: ".b.b.bbb", kitTune: 0.8, drums: -3,
+    // The walk: lost; answered; circled; lost again, deeper; answered nearer; circled; the fog thickest; the chase.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8], ["break", 4, { down: "bare" }], ["B", 8, { lift: 1 }], ["B", 8, { lift: 1, alt: true }]],
+    ending: "fade",
+    air: 2,
+    // The swamp's own hand: the block pushed, the shaker dragging, the voice behind the beat, nothing even.
+    hand: { block: -4, shaker: 7, lead: 10, vary: 0.2 },
     lead: { wave: "sine", vol: 0.1, vib: 0.6, slide: true, echo: true },
-    melody: "7 _ _ 8 7 _ 4b _ | _ _ _ _ . . . . | 5 _ _ 4 3 _ _ _ | . . . . . . . . | 7 _ _ 8 10 _ 8 _ | 7 _ 4b _ _ _ . . | 4 _ 3 _ 1 _ _ _ | 0 _ _ _ . . . .",
-    melodyB: "9 _ _ 10 9 _ 7 _ | 8 _ _ _ . . . . | 10 _ _ 9 8 _ 7 _ | 5 _ _ _ . . . . | 6 _ _ 7 8 _ 9 _ | 10 _ 9 _ 8 _ 7 _ | 6 5 _ _ 4 _ 2 _ | 7 _ _ _ . . . .",
+    melody: ". . 7 _ _ 6 4b _ | _ _ _ . . . . . | 2 _ . . 5 _ 4 _ | . . . . . . . . | 9 _ _ 7 _ . . 4b | _ _ 3 _ 2 _ . . | 1 _ _ 4 _ _ 6 _ | 7:6 4 _ _ . . . .",
+    melodyB: "11 _ _ 9 _ . 13 _ | _ _ 12 _ . . . . | . 11 _ 8 _ . 7 . | 8 _ _ _ 11b _ . . | 10 _ _ 13 _ _ 15 _ | _ _ _ . 13:12 10 _ . | 9 _ . 7 _ . 5:4 2 | 1 _ _ _ . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "13 _ _ 11 9 _ . . | 11 _ _ _ 9 _ . . | 11 _ _ 13 15 _ . . | 13 _ _ _ 11 _ . . | 13 _ _ 10 8 _ . . | 10 _ 11 _ 10 _ 8 _ | 7 _ 9 _ 11 _ 11b _ | 7 _ _ _ . . . .",
-    bridge: "11 _ _ 10 _ _ 7 _ | 4b _ _ _ . . . . | 8 _ _ 7 _ _ 3 _ | 0 _ _ _ . . . .",
+    melodyB2: ". 13 _ 12 . 9 _ . | 11 _ _ _ . . 9:11 12 | _ _ 11 _ 8 _ . . | . . 4 _ 5 . 8 _ | 6 _ _ 10 _ _ 8 _ | _ . 13 _ 11b _ 10 . | 9 _ _ . 7 _ _ . | 4b _ _ _ . . . .",
+    bridge: "11 _ . . 10 _ 7 _ | 4b _ _ _ . . . . | . 8 _ _ 6 _ 3 _ | . . . . 0 _ _ _",
     chordsB: [2, 2, 4, 4, 6, 6, 0, 0],
     bass: { wave: "tri", vol: 0.3, pattern: "0.......0.....1." },
     bassB: "0...0...1...0.1.",
     layers: [{ kind: "pad", wave: "sine", vol: 0.03, oct: 1 }, { kind: "pad", wave: "sine", vol: 0.012, oct: 3, parts: ["A2", "B", "break"] }],
     kit: { block: "......o.......o.", shaker: "...o.......o...." },
-    kitB: { block: "..o...o...o...o.", shaker: ".o.o.o.o.o.o.o.o", low: "x.......x......." },
+    // The chorus shaker on the off-beats only (background music, 2026-12-15: it ran eight a bar at 160).
+    kitB: { block: "..o...o...o...o.", shaker: "...o...o...o...o", low: "x.......x......." },
     calls: [
-      // Calls from the dark, echoing (owner, 2026-12-08: "creepy, ethereal, calls from the dark echo") and the spooky
-      // laughing (2026-12-09), both on a theremin now: the call in the verse's empty bars, the cackle a run tumbling down.
-      { line: ". . . . 11 _ _ _", voice: "theremin", parts: ["A", "A2"], bars: [1], vol: 0.055 },
-      { line: "13 _ _ _ 11 _ _ _", voice: "theremin", parts: ["A"], bars: [3], vol: 0.055 },
-      { line: "14:13 12:11 10:9 8:7 . . . .", voice: "theremin", parts: ["A2", "break"], bars: [3], vol: 0.055 },
+      // Something answering out of the dark on a theremin (owner, 2026-12-08: "calls from the dark echo"), in the gaps
+      // the call leaves; nearer (louder) once the swamp has heard you; the cackle (2026-12-09) a run tumbling down.
+      { line: ". . . . 11 _ _ _", voice: "theremin", parts: ["A"], bars: [1], vol: 0.045 },
+      { line: "13 _ _ _ 11 _ _ _", voice: "theremin", parts: ["A"], bars: [3], vol: 0.045 },
+      { line: ". . . . 11 _ _ _", voice: "theremin", parts: ["A2"], bars: [1], vol: 0.065 },
+      { line: ". . . . 9 _ 8 _", voice: "theremin", parts: ["A2"], bars: [7], vol: 0.065 },
+      { line: "14:13 12:11 10:9 8:7 . . . .", voice: "theremin", parts: ["A2", "break"], bars: [3], vol: 0.06 },
     ],
     foley: [
-      { sound: "swampGlug", at: "..x.......x.....", every: 2 },
-      { sound: "reeds", at: "........x.......", every: 2, offset: 1 },
-      { sound: "mosquito", at: "....x...........", every: 4, offset: 3, parts: ["A", "A2", "break"] },
-      { sound: "bogBelch", at: "......x.........", every: 4, offset: 2 },
-      { sound: "bullfrog", at: "x...............", every: 4, offset: 3, vol: 1.2 },
-      { sound: "ravenCaw", at: "..........x.....", every: 4, offset: 1, parts: ["A", "A2", "B", "break"] },
+      // The swamp before any music.
+      { sound: "reeds", at: "x...............", parts: ["intro"], bar: 0 },
+      { sound: "swampGlug", at: "........x.......", parts: ["intro"], bar: 1 },
+      { sound: "mosquito", at: "....x...........", parts: ["intro"], bar: 2 },
+      { sound: "bullfrog", at: "x...............", parts: ["intro"], bar: 3, vol: 1.2 },
+      // Lost: the glug and the reeds under the call, even over the heartbeat.
+      { sound: "swampGlug", at: "..x.............", parts: ["A"], bar: 2, down: true },
+      { sound: "reeds", at: "........x.......", parts: ["A"], bar: 5, down: true },
+      // Answered: the bullfrogs and a raven in the dead trees.
+      { sound: "bullfrog", at: "x...............", parts: ["A2"], bar: 0, vol: 1.2 },
+      { sound: "ravenCaw", at: "..........x.....", parts: ["A2"], bar: 2 },
+      { sound: "bullfrog", at: "x...............", parts: ["A2"], bar: 4, vol: 1.2 },
+      // Circled: the bog heaving as the break drops, a raven scattering.
+      { sound: "bogBelch", at: "x...............", parts: ["B"], bar: 0 },
+      { sound: "ravenCaw", at: "........x.......", parts: ["B"], bar: 4 },
+      // The fog thickest: the glug and a mosquito, nothing else.
+      { sound: "mosquito", at: "....x...........", parts: ["break"], bar: 0, down: true },
+      { sound: "swampGlug", at: "..........x.....", parts: ["break"], bar: 2, down: true },
+      // The fog lifting, a raven flying off.
+      { sound: "fogLift", at: "x...............", parts: ["outro"], bar: 0 },
+      { sound: "ravenCaw", at: "........x.......", parts: ["outro"], bar: 1, vol: 0.8 },
     ],
   },
 
@@ -691,8 +881,8 @@ export const SONGS: Record<number, Song> = {
   // crash into the bushes.
   118: {
     // The wall (detuned synth saws), low: the ravine's dark under the walk.
-    wall: { sound: "saws", vol: 0.05 },
-    name: "Lost the Trail", body: "stone", voicing: "tense", gain: 2.174, bpm: 138, root: 41, scale: LYDIAN, chords: [0, 0, 0, 0, 0, 0, 2, 4], style: ["psy"], intro: "drums", fill: "h.mh.mlL", kitTune: 1.1,
+    wall: { sound: "saws", vol: 0.08 },
+    name: "Lost the Trail", body: "stone", voicing: "tense", gain: 2.261, bpm: 138, root: 41, scale: LYDIAN, chords: [0, 0, 0, 0, 0, 0, 2, 4], style: ["psy"], intro: "drums", fill: "h.mh.mlL", kitTune: 1.1, drums: -4,
     form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4, { down: "bare" }], ["A", 4, { down: true }], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A", 4, { down: true }], ["A2", 8], ["B", 8, { lift: 2 }]],
     // The feet: a walk; the trip in the third bar (the last beat caught); rushing, a missed beat, a stagger; three
     // bars evening out; a smaller stumble in the seventh, and one more step to settle.
@@ -702,12 +892,12 @@ export const SONGS: Record<number, Song> = {
     // The arms: a step behind the feet, flying up at each trip and grabbing at notes until one holds.
     lead: { wave: "p25", vol: 0.05, vib: 0.12 },
     hand: { lead: 8, mid: 5, high: -4, vary: 0.2 },
-    melody: "0 2 1 0 3 _ 2 _ | 1 _ 0 _ 2 _ 4 _ | 3 _ 4 _ 2 _ 7:9 11:8 | 4:9 5:12 . 10 _ _ 8 _ | 7 6 _ 4 _ 3 _ _ | 4 2 _ 1 _ . . . | 0 2 1 _ 8:6 4:9 . . | 7 _ _ 5 _ 4 _ _",
-    melodyB: "7 _ 8 _ 7 _ 5 _ | 3 _ 5 _ 7 _ . . | 8 _ 9 _ 8 _ 6 _ | 5 4 _ _ 1 _ . . | 5 _ 6 _ 7 _ 9 _ | 8 _ 7 _ 5 _ . . | 6 _ 5 _ 3 _ 1 _ | 0 _ _ _ . . . .",
+    melody: "0 . 3:4 7 _ . 4 _ | . 2 _ . 9:7 4 _ . | 3 _ _ 0 _ . . 11:10 | 7 _ . . 3:4 2 _ . | _ . 7 _ 8 9 _ . | 10:9 7 _ . . 3 _ _ | 4 _ 2 . 6 _ . . | 8:10 11 _ _ 6 _ 3 .",
+    melodyB: "7 _ _ 11 _ _ 9 _ | _ _ 10 _ 9:7 4 . . | . . 13 _ 11 . 9 _ | 8 _ _ _ . 6:8 9 _ | 11 _ . 14 _ _ 12 _ | _ . 10 _ 7 _ . . | 8 _ 6 _ _ 4 . 3 | 4 _ _ _ . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "9 _ 7 _ 9 _ 11 _ | 9 _ 7 _ 4 _ . . | 11 _ 9 _ 11 _ 13 _ | 11 _ 9 _ 6 _ . . | 7 _ 9 _ 7 _ 4 _ | 2 _ 4 _ 7 _ . . | 8 _ 6 _ 4 _ 6 _ | 4 _ _ _ . . . .",
+    melodyB2: ". 9 _ 7 . 9 11 _ | _ _ . 12:11 10 _ 9 . | 11 _ . . 13 _ _ . | 11:9 8 _ 6 _ . . . | 4 _ 7 _ _ . 11 _ | _ _ 10 _ _ . 14 _ | 13 _ _ 11 _ . 8 _ | _ _ 10 _ . . . .",
     // The break: scrabbling up a root, hand over hand.
-    bridge: "0 2 4 2 0 2 4 2 | 1 3 5 3 1 3 5 3 | 2 4 6 4 2 4 6 4 | 7 _ _ _ . . . .",
+    bridge: "0 _ . 4 _ . 3 _ | . . 7 _ 6:4 2 _ . | 9 _ _ . . 5 _ 3 | 4 _ _ _ . . . .",
     chordsB: [0, 0, 2, 2, 0, 0, 4, 4],
     // The written bass plays where the groove rests (the intro, the heartbeat, the ending): under the groove's level.
     bass: { wave: "tri", vol: 0.2, pattern: "0..0...1.0.0..6." },
@@ -717,10 +907,14 @@ export const SONGS: Record<number, Song> = {
     kit: { mid: "x.....x...x.....", high: "...x.....x....x." },
     kitB: { mid: "x...x...x...x...", high: "..x...x...x...x." },
     foley: [
-      { sound: "twigSnap", at: "......x.........", every: 2, offset: 1 },
-      // The roots creaking and a bird far off: all that is left when the trail is lost.
-      { sound: "rootCreak", at: "x...............", every: 2, parts: ["A", "A2", "B", "break"], down: true },
-      { sound: "birdcall", at: "..........x.....", every: 4, offset: 3, parts: ["A", "A2", "B", "break"], vol: 0.7, down: true },
+      // Twigs snapping underfoot as the walk finds its stride.
+      { sound: "twigSnap", at: "......x.........", parts: ["A"], bar: 1, down: true },
+      { sound: "twigSnap", at: "..........x.....", parts: ["A2"], bar: 5 },
+      // The roots creaking and a bird far off: all that is left when the trail is lost (each on its moment, 2026-12-15).
+      { sound: "rootCreak", at: "x...............", parts: ["A"], bar: 4, down: true },
+      { sound: "rootCreak", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "birdcall", at: "..........x.....", parts: ["break"], bar: 2, vol: 0.7, down: true },
+      { sound: "birdcall", at: "..........x.....", parts: ["A2"], bar: 6, vol: 0.6 },
       // The trip on the caught step; the arms grabbing at the vines the bar after; the smaller stumble.
       { sound: "trip", at: "............x...", parts: ["A", "A2", "B"], bar: 2, vol: 1.1 },
       { sound: "vineRustle", at: "x.......x.......", parts: ["A", "A2", "B"], bar: 3 },
@@ -731,19 +925,28 @@ export const SONGS: Record<number, Song> = {
 
   // Grove of Silence: a glowing yellow-green grove, a twisted magenta tree, gold motes drifting; "My compass is
   // spinning, yet I feel so at peace..."; Rest to heal; machines fall silent here. Lydian stillness: long bell notes,
-  // a held pad, almost no beat. No band.
-  // Owner, 2026-12-08: "clean up some": the rolling bells are gone, leaving the bell lead over the pad; it opens on the
-  // pad swelling, and the place stays sparse (a chime, gold motes, a compass spinning now and then).
+  // a held pad, almost no beat. No band. Owner, 2026-12-08: "clean up some"; 2026-12-09: "go with your idea".
+  // Rewritten 2026-12-15 as one rest in the grove (SONG_PLAN.md: *a story by a fire* at its quietest; owner: "give
+  // every song the same level of attention"): walking in on a swelling chord, the compass spinning and the machines
+  // falling silent, a chime; a single bell over a resting heartbeat; the motes rising as the grove swells; the grove
+  // breathing; stillness (pulled back to the heartbeat: the bridge's long bells and a mote); the last swell; stillness
+  // again, fading. Silence is its material: the space kept, each bell eased in, every sound on its moment (they were on
+  // timers).
   119: {
     // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "saws", vol: 0.05 },
-    name: "So at Peace", body: "bell", voicing: "open", gain: 0.863, bpm: 70, root: 41, scale: LYDIAN, chords: [0, 0, 1, 1, 0, 0, 4, 4], intro: "pad", fill: ".....b.b", form: [["A", 8], ["B", 8], ["A2", 8], ["break", 4], ["B", 8, { alt: true }]], kitTune: 1.18,
-    lead: { wave: "sine", vol: 0.1, vib: 0.3, echo: true },
-    melody: "4 _ _ _ 6 _ _ _ | 7 _ _ _ _ _ . . | 8 _ _ _ 6 _ 5 _ | 4 _ _ _ _ _ . . | 2 _ _ _ 4 _ _ _ | 6 _ _ _ 5 _ 4 _ | 3 _ _ _ 1 _ _ _ | 0 _ _ _ _ _ . .",
-    melodyB: "9 _ _ _ 7 _ _ _ | 5 _ _ _ _ _ . . | 8 _ _ _ 10 _ _ _ | 8 _ _ _ _ _ . . | 6 _ _ _ 8 _ _ _ | 11 _ _ _ 9 _ _ _ | 7 _ _ _ 6 _ 4 _ | 7 _ _ _ _ _ . .",
+    name: "So at Peace", body: "bell", voicing: "open", gain: 0.98, bpm: 70, root: 41, scale: LYDIAN, chords: [0, 0, 1, 1, 0, 0, 4, 4], intro: "pad", fill: ".....b.b", kitTune: 1.18,
+    form: [["A", 8, { down: true }], ["B", 8], ["A2", 8], ["break", 4, { down: true }], ["B", 8, { alt: true }]],
+    ending: "fade",
+    // A still hand: the bells unhurried behind the beat, no two alike.
+    hand: { lead: 12, vary: 0.15 },
+    // Each bell eased in, never struck (SONG_PLAN.md: its shape barely held, 0.49).
+    lead: { wave: "sine", vol: 0.1, vib: 0.3, echo: true, rise: 0.07 },
+    melody: "4 _ _ _ _ _ 3 _ | _ _ . . 7 _ _ _ | 5 _ _ 6 _ _ _ . | . . 3 _ _ _ _ _ | 2 _ . 4 _ _ _ . | 9 _ _ _ _ . 8 _ | _ _ _ _ 6 _ . . | . . . . 3 _ _ _",
+    melodyB: "9 _ _ _ . 7 _ _ | _ _ 5 _ _ _ . . | . . 8 _ 10 _ _ _ | _ _ _ _ 12 _ _ . | 11 _ _ _ _ _ 10 _ | 8 _ _ _ . . . . | . 7 _ _ 9 _ _ . | 4 _ _ _ _ _ . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "12 _ _ _ 9 _ _ _ | 7 _ _ _ _ _ . . | 10 _ _ _ 8 _ _ _ | 5 _ _ _ _ _ . . | 11 _ _ _ 13 _ _ _ | 11 _ _ _ 8 _ _ _ | 9 _ _ _ 11 _ 9 _ | 7 _ _ _ _ _ . .",
-    bridge: "11 _ _ _ _ _ _ _ | 9 _ _ _ 7 _ _ _ | 8 _ _ _ 6 _ _ _ | 4 _ _ _ _ _ . .",
+    melodyB2: ". . 12 _ _ _ 9 _ | _ _ _ . 7 _ _ _ | 10 _ _ . 8 _ _ . | 5 _ _ _ _ _ 6 _ | _ _ 8 _ _ _ 11 _ | _ _ _ . 13 _ _ _ | 11 _ _ _ 9 _ . . | 7 _ _ _ _ _ . .",
+    bridge: "11 _ _ _ _ _ _ _ | . . 10 _ _ _ 7 _ | _ _ . . 8 _ _ _ | 3 _ _ _ _ _ . .",
     chordsB: [5, 5, 1, 1, 4, 4, 0, 0],
     bass: { wave: "sine", vol: 0.24, pattern: "0.......4......." },
     bassB: "0.......3.......",
@@ -751,9 +954,21 @@ export const SONGS: Record<number, Song> = {
     kit: { shaker: "........o......." },
     kitB: { shaker: "....o.......o...", low: "x..............." },
     foley: [
-      { sound: "windChime", at: "x...............", every: 4, offset: 1, vol: 0.8 },
-      { sound: "motes", at: "........x.......", every: 2 },
-      { sound: "compassSpin", at: "x...............", every: 8, offset: 3, vol: 0.7 },
+      // Walking in: the compass spinning, then the machines falling silent; a chime in the stillness.
+      { sound: "compassSpin", at: "x...............", parts: ["intro"], bar: 0 },
+      { sound: "windChime", at: "........x.......", parts: ["intro"], bar: 2, vol: 0.8 },
+      // A mote drifting past the first bell, even over the heartbeat.
+      { sound: "motes", at: "........x.......", parts: ["A"], bar: 3, down: true },
+      // The motes rising as the grove swells.
+      { sound: "motes", at: "x...............", parts: ["B"], bar: 0 },
+      { sound: "motes", at: "........x.......", parts: ["B"], bar: 2 },
+      { sound: "windChime", at: "x...............", parts: ["B"], bar: 4, vol: 0.7 },
+      // The grove breathing: a chime as it breathes out.
+      { sound: "windChime", at: "........x.......", parts: ["A2"], bar: 3, vol: 0.6 },
+      // Stillness: one mote.
+      { sound: "motes", at: "x...............", parts: ["break"], bar: 1, down: true },
+      // Stillness again; the compass, once, settling.
+      { sound: "compassSpin", at: "x...............", parts: ["outro"], bar: 1, vol: 0.5 },
     ],
   },
 
@@ -771,28 +986,46 @@ export const SONGS: Record<number, Song> = {
   // a shanty on a concertina, phrased in the sea's 3-3-2 swell against the kick; the second verse is the same tune
   // squared onto the city's grid in straight eighths on a bright saw (`melody2`); under both, a slow roll on the swell
   // (3-3-2) against the city's off-beat stabs, so the two systems interfere all through; the break is a bosun's call
-  // and answer on a thin whistle.
+  // and answer on a thin whistle. Four passes (2026-12-15; owner: "go over every song with 4 passes ... this is
+  // background music for a card game, it can't be overwhelmingly loud or distracting"): one day at the docks, morning
+  // (gulls, the bell, the tide) before any music, the shanty first over a heartbeat, the tide turning (a bare part: the
+  // sea and a gull) before the last chorus a key up, a ship leaving; the city's stabs thinned to the off-beats.
   120: {
     // The wall (a reedy drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "organ", vol: 0.06 },
-    name: "Where the City Meets the Sea", body: "water", gain: 1.896, bpm: 140, root: 36, scale: DORIAN, chords: [0, 3, 0, 4, 0, 3, 6, 0], style: ["techno"], intro: "place", fill: "x.x.S.SS", groove: { roll: "..x...x...x...x.", rollBig: ".xxx.xxx.xxx.xxx", clap: "....x.......x..." }, form: [["A", 8], ["A2", 8, { alt: true }], ["B", 8], ["break", 4], ["A", 8], ["A2", 8, { alt: true }], ["B", 8], ["break", 4], ["A", 8], ["A2", 8, { alt: true }], ["B", 8], ["B", 8]], kitTune: 0.96,
+    name: "Where the City Meets the Sea", body: "water", gain: 1.788, bpm: 140, root: 36, scale: DORIAN, chords: [0, 3, 0, 4, 0, 3, 6, 0], style: ["techno"], intro: "place", fill: "x.x.S.SS", groove: { roll: "..x...x...x...x.", rollBig: ".xxx.xxx.xxx.xxx", clap: "....x.......x..." }, kitTune: 0.96,
+    // The day at the docks: the shanty, the city squaring it, both locked together; the bosun's call; again; the tide
+    // turning; the last chorus a key up, twice.
+    form: [["A", 8, { down: true }], ["A2", 8, { alt: true }], ["B", 8], ["break", 4], ["A", 8], ["A2", 8, { alt: true }], ["B", 8], ["A2", 8, { alt: true }], ["break", 4, { down: "bare" }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2 }]],
+    ending: "fade",
+    // A dock band's hand on a machine's grid: the clap laid back, the sea's voice behind the city's, hits uneven.
+    hand: { clap: 8, lead: 7, vary: 0.18 },
     lead: { wave: "sq", vol: 0.075, vib: 0.3 },
-    leadBy: { A: { wave: "p25", vol: 0.07, vib: 0.35, slide: true }, A2: { wave: "saw", vol: 0.055, vib: 0.1 }, break: { wave: "p12", vol: 0.11, vib: 0.25, slide: true } },
+    leadBy: { A: { wave: "p25", vol: 0.07, vib: 0.35, slide: true }, A2: { wave: "tri", vol: 0.055, vib: 0.1, uni: 12 }, break: { wave: "p12", vol: 0.11, vib: 0.25, slide: true } },
     // The shanty in the sea's swell: each bar 3 + 3 + 2 eighths.
-    melody: "4 _ _ 4 _ _ 7 _ | 5 _ _ 3 _ _ 5 _ | 4 _ _ 2 _ _ 0 _ | 1 _ _ 4 _ _ . . | 4 _ _ 4 _ _ 7 _ | 8 _ _ 7 _ _ 5 _ | 6 _ _ 5 _ _ 3 _ | 2 _ _ 1 _ _ 0 _",
+    melody: "7 _ _ 4 _ _ 2 3 | 5 _ _ 7 _ _ . 5:3 | 2 _ _ 9:7 _ _ 6 4 | 6 _ _ 4 _ _ . . | 4 _ _ 2 _ _ 0 . | 3:5 _ _ 8 _ _ 7 . | 10 _ _ 8 _ _ 6:5 4 | 1 _ _ 2 _ _ 0 .",
     // The same shanty on the city's grid: straight eighths, pushed up at its end.
-    melody2: "4 _ 4 _ 7 _ 4 _ | 5 _ 3 _ 5 _ 3 _ | 4 _ 2 _ 0 _ 2 _ | 1 _ 4 _ . . 4 5 | 7 _ 4 _ 7 _ 9 _ | 8 _ 7 _ 5 _ 7 _ | 6 _ 5 _ 3 _ 5 _ | 2 _ 1 _ 0 _ _ _",
+    melody2: "7 _ 4 _ 2 _ 3 _ | 3 _ 5 _ 7 _ . . | 9 _ 7 _ . 4 _ . | 6:5 4 _ . 1 2 . . | 4 _ 2 _ 0 _ . 3 | 5 _ 8 _ _ . . . | 10 _ 8 _ 6:5 4 _ . | 1 _ _ _ 0 _ _ _",
     melodyB: "7 _ 7 _ 9 _ 7 6 | 4 _ _ _ 4 5 6 _ | 7 _ 7 _ 9 _ 10 9 | 7 _ _ _ . . 6 7 | 9 _ 7 _ 6 _ 4 _ | 6 _ 4 _ 3 _ 2 _ | 3 _ 4 _ 6 _ 4 2 | 0 _ _ _ _ _ . .",
     // The bosun's call and the crew's answer.
-    bridge: "7 _ _ 7 _ _ 4 _ | 5 _ _ 4 _ _ 2 _ | 4:5 7 _ 4:5 7 _ 9 _ | 7 _ _ _ . . . .",
+    bridge: "11 _ . 11 10 _ . . | 4:5 4 2 _ . . . . | 12 _ . 12 _ 10 . 9 | 7 _ _ _ . . . .",
     chordsB: [3, 3, 2, 2, 6, 6, 4, 4],
     bass: { wave: "tri", vol: 0.3, pattern: "0.......0......." },
     // The city's off-beat stabs, and the sea's slow roll on the swell (root, third, fifth on 3 + 3 + 2).
-    layers: [{ kind: "stab", wave: "p25", vol: 0.035, oct: 1, pattern: "..x.x.x...x.x.x." }, { kind: "arp", wave: "tri", vol: 0.03, oct: 1, pattern: "0.....1.....2..." }],
+    layers: [{ kind: "stab", wave: "tri", vol: 0.04, oct: 1, pattern: "..x...x...x...x." }, { kind: "arp", wave: "tri", vol: 0.03, oct: 1, pattern: "0.....1.....2..." }],
     kit: {},
     foley: [
-      { sound: "gull", at: "....x...........", every: 2, offset: 1, parts: ["intro", "outro"] },
-      { sound: "shipBell", at: "x...............", every: 4, parts: ["intro", "outro"] },
+      // Morning on the docks before any music: gulls, the ship's bell, the tide under the pilings (owner, 2026-12-09:
+      // "clean up the random sound effects": only these, each on its moment).
+      { sound: "gull", at: "....x...........", parts: ["intro"], bar: 0 },
+      { sound: "tide", at: "x...............", parts: ["intro"], bar: 1 },
+      { sound: "shipBell", at: "x...............", parts: ["intro"], bar: 3 },
+      // The tide turning: the music stops but the sea.
+      { sound: "tide", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "gull", at: "........x.......", parts: ["break"], bar: 2, down: true, vol: 0.7 },
+      // A ship leaving as the day ends.
+      { sound: "shipBell", at: "x...............", parts: ["outro"], bar: 0 },
+      { sound: "gull", at: "....x...........", parts: ["outro"], bar: 2, vol: 0.7 },
     ],
   },
 
@@ -803,30 +1036,49 @@ export const SONGS: Record<number, Song> = {
   // Owner, 2026-12-08: "crashing ships over head sinking, monsters eating monsters, always a bigger fish"; 2026-12-09:
   // "go with your idea": built in sizes. Each part brings a bigger, lower fish, its call an octave down (a small one in
   // the first verse, a middling one in the second, a big one with a growl in the chorus) until the huge one at the
-  // end; a ship breaking up far overhead, muffled by the water, in the breaks.
+  // end; a ship breaking up far overhead, muffled by the water, in the breaks. Four passes (2026-12-15; owner: "go
+  // over every song with 4 passes ... background music for a card game"): one fall to the bottom, going under before
+  // any music, the surface over a heartbeat, each part deeper with its bigger fish on its moment (they were on timers),
+  // the ship breaking overhead, the bottom's silence (a bare part), deeper still.
   121: {
     // The wall (a low ritual drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "horde", vol: 0.09 },
-    name: "Down into the Dark", body: "water", voicing: "tense", gain: 1.621, bpm: 127, root: 36, scale: PHRYGIAN, chords: [0, 0, 0, 0, 0, 0, 1, 1], style: ["deep"], intro: "bass", fill: "....l.lL", form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8], ["B", 8, { lift: -2 }]], kitTune: 0.74,
+    name: "Down into the Dark", body: "water", voicing: "tense", gain: 1.753, bpm: 127, root: 36, scale: PHRYGIAN, chords: [0, 0, 0, 0, 0, 0, 1, 1], style: ["deep"], intro: "place", fill: "....l.lL", kitTune: 0.74,
+    // The fall: the surface; deeper, a bigger fish each part; the ship breaking overhead; deeper; the bottom's silence;
+    // deeper still, a step down.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: "bare" }], ["A2", 8], ["B", 8], ["B", 8, { lift: -2 }]],
+    ending: "fade",
+    // Slow water: the voice drifting behind the beat, nothing struck the same twice.
+    hand: { lead: 14, vary: 0.15 },
     lead: { wave: "sine", vol: 0.045, vib: 0.5, echo: true, slide: true },
-    melody: "7 _ _ _ . . . . | 8 _ _ _ 7 _ . . | 5 _ _ _ . . . . | 4 _ _ _ 3 _ 1 _ | 0 _ _ _ . . . . | 1 _ _ _ 0 _ . . | -1 _ _ _ -2 _ _ _ | 0 _ _ _ _ _ . .",
-    melodyB: "10 _ _ _ 9 _ _ _ | 8 _ _ _ . . . . | 8 _ _ _ 7 _ _ _ | 5 _ _ _ . . . . | 6 _ _ _ 5 _ _ _ | 3 _ _ _ 1 _ _ _ | 1 _ _ _ 0 _ _ _ | 0 _ _ _ _ _ . .",
+    melody: "7 _ _ _ _ . 5 _ | _ . . . 8:7 5 _ . | 4 _ _ . . . . . | . . 1 _ 2 _ _ . | 0 _ _ _ _ _ _ . | . . . -1 _ 0:1 0 . | 1 _ _ . -2 _ _ _ | _ _ . . -3 _ _ .",
+    melodyB: "11 _ _ . 9 _ _ _ | . . 7 _ _ _ . . | 12 _ _ _ . 10:9 7 _ | _ _ _ . . . 5 _ | 4 _ _ 2 _ _ . . | _ . 7:6 4 _ . . . | 8 _ _ _ . 5 _ _ | 3 _ _ _ _ . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "7 _ _ _ 4 _ _ _ | 2 _ _ _ . . . . | 5 _ _ _ 2 _ _ _ | 0 _ _ _ . . . . | 4 _ _ _ 2 _ _ _ | 0 _ _ _ -3 _ _ _ | -2 _ _ _ -4 _ _ _ | -7 _ _ _ _ _ . .",
+    melodyB2: ". . 9 _ _ 7 _ _ | 4 _ _ _ . . 2:1 0 | _ _ _ . 5 _ _ _ | 3 _ . . 2 _ _ . | 0 _ _ _ . . -3 _ | _ _ . . -2 _ -3 _ | -6 _ _ _ _ . -4 _ | -7 _ _ _ _ _ . .",
     chordsB: [0, 0, 5, 5, 0, 0, 1, 1],
     bass: { wave: "tri", vol: 0.34, pattern: "0..............." },
     layers: [{ kind: "drone", wave: "sine", vol: 0.022, oct: 0, shimmer: 0.3 }, { kind: "pad", wave: "sine", vol: 0.02, oct: 0 }],
     kit: {},
     foley: [
-      { sound: "hullGroan", at: "x...............", every: 4, offset: 1 },
-      { sound: "sinking", at: "x...............", every: 8, offset: 3 },
-      { sound: "chomp", at: "........x.......", every: 4, offset: 2 },
-      { sound: "biggerChomp", at: "x...............", every: 4, offset: 2, parts: ["B"] },
-      { sound: "smallFish", at: "....x...........", every: 2, parts: ["A"] },
-      { sound: "midFish", at: "....x...........", every: 2, parts: ["A2"] },
-      { sound: "bigFish", at: "....x...........", every: 2, offset: 1, parts: ["B"] },
-      { sound: "shipwreckFar", at: "x...............", every: 4, parts: ["break"] },
-      { sound: "hugeFish", at: "x...............", parts: ["outro"], bar: 0, vol: 1.3 },
+      // Going under before any music, the hull groaning overhead.
+      { sound: "goingUnder", at: "x...............", parts: ["intro"], bar: 0 },
+      { sound: "hullGroan", at: "x...............", parts: ["intro"], bar: 2 },
+      // The surface fading: a small fish darting past the heartbeat.
+      { sound: "smallFish", at: "....x...........", parts: ["A"], bar: 2, down: true },
+      { sound: "smallFish", at: "........x.......", parts: ["A"], bar: 5, down: true, vol: 0.8 },
+      // Deeper: a middling fish, and something eating it.
+      { sound: "midFish", at: "....x...........", parts: ["A2"], bar: 1 },
+      { sound: "chomp", at: "........x.......", parts: ["A2"], bar: 6 },
+      // Always a bigger fish (owner, 2026-12-08), as each chorus sinks in.
+      { sound: "bigFish", at: "....x...........", parts: ["B"], bar: 1 },
+      { sound: "biggerChomp", at: "x...............", parts: ["B"], bar: 4 },
+      // A ship breaking up far overhead (owner: "crashing ships over head sinking").
+      { sound: "shipwreckFar", at: "x...............", parts: ["break"], bar: 0 },
+      { sound: "sinking", at: "x...............", parts: ["break"], bar: 2 },
+      // The bottom's silence: only the hull groaning far above.
+      { sound: "hullGroan", at: "x...............", parts: ["break"], bar: 1, down: true, vol: 0.8 },
+      // The huge one at the very bottom.
+      { sound: "hugeFish", at: "x...............", parts: ["outro"], bar: 0, vol: 1.1 },
     ],
   },
 
@@ -840,16 +1092,25 @@ export const SONGS: Record<number, Song> = {
   // it grows as the tentacle rises; the drinking song, then wrapped in the coils). The tune is a real hurdy-gurdy now:
   // a nasal bowed melody string sliding between notes, over drone strings on the key's root and fifth that never move,
   // their buzz chopped on the beat. The coils: a low figure winding up and back round the chord, from the second verse
-  // on; in the chorus a second coil turning the other way above it, so the song is wrapped as the Kraken rises.
+  // on; in the chorus a second coil turning the other way above it, so the song is wrapped as the Kraken rises. Four
+  // passes (2026-12-15; owner: "go over every song with 4 passes ... background music for a card game"): the crew's
+  // night, each sound on its moment (they were on timers): mugs raised as the singing starts, the Kraken rising as each
+  // chorus breaks and the cannons answering, the crew shouting back at the singer, the coils closing round the ship (a
+  // bare part: the tentacle in the silence) before the victory a key up, the feast singing out.
   122: {
     name: "Fried Bubblecrab Tonight", body: "wood",
     // The hurdy-gurdy's drones held under the whole shanty, and ringing on after the last sung note as the crew's song
     // dies away (owner, 2026-12-12: "ends abruptly, needs a smooth outro").
     wall: { sound: "organ", vol: 0.07, oct: 0 },
-    ending: "fade", gain: 0.899, bpm: 116, steps: 12, root: 41, scale: DORIAN, chords: [0, 0, 6, 6, 0, 0, 4, 4], intro: "cold", fill: "kk..SS", form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8], ["B", 8]], kitTune: 0.92,
+    ending: "fade", gain: 0.917, bpm: 116, steps: 12, root: 41, scale: DORIAN, chords: [0, 0, 6, 6, 0, 0, 4, 4], intro: "cold", fill: "kk..SS", kitTune: 0.92,
+    // The crew's night: drinking and singing; the Kraken rising; their chant; drinking again; the fight; the coils
+    // closing round the ship; the victory a key up; the feast, singing out.
+    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8], ["B", 8], ["break", 4, { down: "bare" }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2 }], ["A", 8], ["A2", 8]],
+    // A tavern crew's hand: the stomp square, the claps late and ragged, the singer behind, no two alike.
+    hand: { low: 0, clap: 14, snare: 8, lead: 9, vary: 0.22 },
     lead: { wave: "p25", vol: 0.085, vib: 0.22, slide: true },
-    melody: "0 _ 0 0 2 _ | 4 _ 2 0 _ _ | 3 _ 3 3 4 _ | 5 _ 4 2 _ _ | 0 _ 0 0 2 _ | 4 _ 5 7 _ 5 | 4 _ 2 1 _ 2 | 0 _ _ _ _ _",
-    melodyB: "7 _ 7 9 _ 7 | 6 _ 4 2 _ _ | 6 _ 6 7 _ 6 | 4 _ 2 1 _ _ | 7 _ 7 9 _ 10 | 9 _ 7 6 _ 4 | 6 _ 4 2 _ 1 | 7 _ _ _ _ _",
+    melody: ". 4 4 _ 7 _ | 6 _ 4 . . . | 3 _ 1 _ 6 _ | _ . 8:6 5 . . | 4 _ _ 1 _ 0 | . 2 3 4 _ 7 | 6 _ _ 4 _ . | 1:2 1 _ _ _ .",
+    melodyB: "7 _ _ 11 _ _ | 9 _ 8 _ 6 _ | . 12 _ 12 9 _ | 7 _ 5 _ _ . | 10 _ _ 8 . 6 | _ _ . 13 _ _ | 11 _ 9 _ 4 _ | 4:6 8 _ _ _ .",
     chordsB: [0, 0, 5, 5, 6, 6, 4, 4],
     bass: { wave: "tri", vol: 0.32, pattern: "0..0.04..4.." },
     bassB: "0.0..04..6..",
@@ -870,11 +1131,23 @@ export const SONGS: Record<number, Song> = {
       { line: "4 4 5 7 _ 7 | 5 4 _ 2 0 _", voice: "brass", parts: ["break"], bars: [2], oct: 0, vol: 0.06 },
       { line: "4 4 5 7 _ 7 | 5 4 _ 2 0 _", voice: "squeeze", parts: ["outro"], bars: [0], vol: 0.12 },
       { line: "0 _ _ _ _ _ | _ _ _ _ _ _", voice: "squeeze", parts: ["outro"], bars: [2], vol: 0.12 },
+      // The crew shouting back at the singer as the shanty goes round (SONG_PLAN.md: gang shouts answering).
+      { line: ". . . . 4 .", voice: "brass", parts: ["A2"], bars: [1], vol: 0.06 },
+      { line: ". . . . 7 .", voice: "brass", parts: ["A2"], bars: [3], vol: 0.06 },
     ],
     foley: [
-      { sound: "mugs", at: "x.....x.....", every: 2, parts: ["A", "A2", "break"] },
-      { sound: "cannon", at: "x...........", every: 4, offset: 2, parts: ["B"] },
-      { sound: "tentacle", at: "......x.....", every: 4, offset: 3, parts: ["B", "break"] },
+      // Mugs raised as the singing starts and as each verse turns round.
+      { sound: "mugs", at: "x.....x.....", parts: ["A"], bar: 0 },
+      { sound: "mugs", at: "x...........", parts: ["A2"], bar: 6 },
+      // The Kraken rising as each chorus breaks, and the cannons answering.
+      { sound: "tentacle", at: "x...........", parts: ["B"], bar: 0 },
+      { sound: "cannon", at: "......x.....", parts: ["B"], bar: 2 },
+      { sound: "cannon", at: "x...........", parts: ["B"], bar: 6, vol: 0.8 },
+      // The coils closing round the ship: the tentacle in the silence.
+      { sound: "tentacle", at: "x...........", parts: ["break"], bar: 1, down: true },
+      { sound: "tentacle", at: "......x.....", parts: ["break"], bar: 3, down: true, vol: 0.7 },
+      // The feast: mugs raised to the singing out.
+      { sound: "mugs", at: "x.....x.....", parts: ["outro"], bar: 0 },
     ],
   },
 
@@ -892,34 +1165,45 @@ export const SONGS: Record<number, Song> = {
   // synth bass; the climb starting over a heartbeat, the summit a key up.
   123: {
     // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
-    wall: { sound: "saws", vol: 0.06 },
+    wall: { sound: "saws", vol: 0.08 },
     // The cave's cold air, the gentlest body: its glass body whistled at 1-2 kHz under the smooth lead, worst a key
     // up (the last chorus read 38% of its sound at 1-4 kHz against 18% for the others); stone boomed.
-    name: "Frozen Ninety Percent", body: "air", gain: 2.166, bpm: 126, root: 40, scale: MINOR, chords: [0, 0, 5, 5, 2, 2, 6, 6], intro: "place", fill: "..hhmmll", kitTune: 1.26,
-    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8, { lift: 2 }]],
+    name: "Frozen Ninety Percent", body: "air", gain: 2.231, bpm: 126, root: 40, scale: MINOR, chords: [0, 0, 5, 5, 2, 2, 6, 6], intro: "place", fill: "..hhmmll", kitTune: 1.26, drums: -4, ending: "fade",
+    // The slip: the second break pulled back to a heartbeat, slid back down before the last climb (2026-12-15).
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: true }], ["A2", 8], ["B", 8, { lift: 2 }]],
     // The synth lead, smooth: a triangle as two voices detuned wide, gliding from note to note (the slips fall in
     // pitch), a little vibrato (owner, 2026-12-13: the saw "sounds squeaky like a tiny horn, it needs to be smoother").
     lead: { wave: "tri", vol: 0.05, vib: 0.18, echo: true, slide: true, uni: 12 },
     hand: { snare: 5, metal: -3, lead: -4, vary: 0.14 },
-    melody: "0 _ 1 _ 2 _ 3 _ | 4 _ _ _ 5 _ . . | 4 _ 5 _ 6 _ 7 _ | 8 7 6 5 4 3 2 1 | 0 -1 -2 -3 -2 _ . . | -2 _ 0 _ 2 _ 4 _ | 5 _ 6 _ 7 _ 6 _ | 7 _ _ _ . . . .",
-    melodyB: "7 _ 8 9 _ _ 10 _ | 11 _ _ _ 12 _ . . | 11 _ 12 _ 13 _ 14 _ | 13 12 11 10 9 8 7 6 | 5 4 3 2 1 _ . . | 2 _ 4 _ 6 _ 8 _ | 9 _ 10 _ 11 _ 9 _ | 7 _ _ _ . . . .",
+    melody: "0 _ . 2 . . 4 _ | _ _ 3 _ 4:5 7 _ . | 9 _ _ . 2 _ _ . | . . 4 _ 5 _ _ . | 6 _ . 4 _ 6 9 _ | _ _ . . 8:7 6 _ . | 10 _ _ 3 _ _ . . | 6 _ _ _ 8 _ . .",
+    melodyB: "12 _ _ 9 _ _ 14 _ | _ _ _ . 12 _ 11 _ | . 10 _ 13 _ . 8 _ | _ _ 6:8 10 _ _ . . | 11 _ _ _ 9 . 7 _ | _ . 4 _ _ . 9:10 11 | 13 _ _ 11 _ . 15 _ | _ _ _ _ 13 _ . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references), set a fifth lower in the
     // rework so the synth lead does not shrill at the top.
-    melodyB2: "8 _ 12 _ 10 _ 12 _ | 8 _ 5 _ 7 _ . . | 9 _ 13 _ 11 _ 14 _ | 16 15 14 13 12 11 10 9 | 8 7 6 5 4 3 _ . | 5 _ 10 _ 7 _ . . | 11 _ 9 _ 11 _ 7 _ | 10 _ _ _ 7 _ . .",
-    bridge: "0 _ 2 _ 4 _ 6 7 | 7 _ 9 11 _ _ 12 _ | 11 10 9 8 7 6 5 4 | 3 2 1 0 -1 _ _ _",
+    melodyB2: ". 9 _ 12 . 14 _ . | 12 _ 9 _ _ . . . | 8 _ _ 13 _ _ 10 _ | _ _ . 12:10 8 _ 6 . | 7 _ _ . 11 _ _ . | 9:7 4 _ . . 7 _ _ | 8 _ . 11 _ . 13 _ | _ _ 11 _ _ . . .",
+    bridge: "11 _ _ . . 4 _ _ | 9 _ . . 2 _ _ . | 7 _ _ _ -1 _ _ _ | 0 _ _ _ . . . .",
     chordsB: [5, 5, 6, 6, 0, 0, 4, 4],
     // A synth bass bouncing between its octaves on the eighths.
     bass: { wave: "tri", vol: 0.2, pattern: "0.o.0.o.0.o.4.o." },
     layers: [
-      // The ice lattice, struck with mallets.
-      { kind: "arp", wave: "sine", voice: "mallet", vol: 0.034, oct: 3, pattern: "0123012321012321", parts: ["A2", "B", "break"] },
+      // The ice lattice, struck with mallets (on the eighths: background music, 2026-12-15).
+      { kind: "arp", wave: "sine", voice: "mallet", vol: 0.034, oct: 3, pattern: "0.1.2.3.2.1.0.2.", parts: ["A2", "B", "break"] },
     ],
     kit: { kick: "x.......x.......", snare: "....x.......x...", metal: "..o...o...o...o.", shaker: "o.o.o.o.o.o.o.o." },
     foley: [
-      { sound: "icicle", at: "..x.......x.....", every: 2, down: true },
-      { sound: "caveWind", at: "x...............", every: 4, offset: 1, down: true },
+      // The cave before the climb: its cold air, an icicle ringing.
+      { sound: "caveWind", at: "x...............", parts: ["intro"], bar: 0 },
+      { sound: "icicle", at: "..x.......x.....", parts: ["intro"], bar: 2 },
+      // Icicles ringing as the climb goes up (each on its moment, 2026-12-15; they were on timers).
+      { sound: "icicle", at: "..x.......x.....", parts: ["A"], bar: 2, down: true },
+      { sound: "icicle", at: "..........x.....", parts: ["A2"], bar: 5 },
       { sound: "slide", at: "x...............", parts: ["A", "A2", "B"], bar: 3, down: true },
-      { sound: "iceCrack", at: "......x.........", every: 8, offset: 5 },
+      // The ice cracking under the climb at its height.
+      { sound: "iceCrack", at: "......x.........", parts: ["B"], bar: 5 },
+      // Slipped back down: the cold air and one icicle in the silence.
+      { sound: "caveWind", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "icicle", at: "..x.............", parts: ["break"], bar: 2, down: true, vol: 0.8 },
+      // The top: the wind through the cave mouth.
+      { sound: "caveWind", at: "x...............", parts: ["outro"], bar: 1 },
     ],
   },
 
@@ -927,29 +1211,55 @@ export const SONGS: Record<number, Song> = {
   // wall separating the city and the Tundra..."; no Long Range Attacks here. Owner, 2026-12-09: "imposing wall at the
   // end of the world, nothing is allowed to reach the top". Slow and immense: deep timpani, a low brass-like lead over
   // a choir pad; every line climbs toward the top and is pushed back before it gets there; the chorus is the wall
-  // itself, low and heavy, the snare marching, war horns and gusts off the ice. No band.
+  // itself, low and heavy, the snare marching, war horns and gusts off the ice. No band. Four passes (2026-12-15;
+  // owner: "go over every song with 4 passes ... background music for a card game"): one night's climb, every sound on
+  // its moment (they were on timers): the beacon and a gust before the first climb over a heartbeat, the war horn as
+  // the wall rises each chorus and the climbers' chant on low horns, the beacon flaring as they nearly reach it, pushed
+  // back into the wind (pulled back to a heartbeat) before the last climb a step up; the verse's march thinned.
   124: {
     name: "The Great Wall", body: "stone",
     // A ritual drone under it all, thickening part by part (owner, 2026-12-12: "more like the viking music"; the
     // scope's reading of the Vikings theme: wide, never silent between the drums, grows by layering not loudness).
     wall: { sound: "horde", vol: 0.16, oct: 1 },
-    ending: "fade", voicing: "tense", gain: 0.56, bpm: 88, root: 38, scale: MINOR, chords: [0, 0, 5, 5, 3, 3, 4, 4], intro: "pad", fill: "S.ssS.ss", form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["B", 8, { lift: 1 }]], kitTune: 0.82,
+    ending: "fade", voicing: "tense", gain: 0.595, bpm: 88, root: 38, scale: MINOR, chords: [0, 0, 5, 5, 3, 3, 4, 4], intro: "pad", fill: "S.ssS.ss", kitTune: 0.82,
+    // The climb: the first, by heartbeat; again, the drums gathering; the wall; nearly at the top; again; pushed back
+    // into the wind; the last climb a step up, the beacon still out of reach.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: true }], ["B", 8, { lift: 1 }]],
+    // A war band's hand: the timpani square, the snare dragging, every stroke its own.
+    hand: { timp: 0, snare: 9, kick: 3, lead: 6, vary: 0.2 },
     lead: { wave: "sq", vol: 0.055, vib: 0.2, oct: 1 },
-    melody: "0 _ _ _ 2 _ _ _ | 3 _ _ _ 4 _ _ _ | 5 _ _ _ 4 _ 3 _ | 2 _ _ _ . . . . | 0 _ 2 _ 3 _ 4 _ | 5 _ 6 _ 5 _ 4 _ | 3 _ _ _ 2 _ 1 _ | 0 _ _ _ _ _ . .",
-    melodyB: "7 _ _ _ _ _ _ _ | 6 _ _ _ 5 _ _ _ | 7 _ _ _ 8 _ _ _ | 9 _ _ _ _ _ . . | 9 _ _ _ 10 _ _ _ | 9 _ 8 _ 7 _ 6 _ | 5 _ _ _ 6 _ _ _ | 7 _ _ _ _ _ . .",
+    melody: "0 _ _ . 2 _ 4 _ | 5 _ . 4 _ _ 2 _ | 5 _ _ 7 _ . 8 _ | _ _ 7:5 4 _ . . . | 3 _ . 5 _ 7 _ 9:10 | 10 _ _ . 8 _ 5 _ | 4 _ _ _ 6 . 8 _ | _ _ _ . 6 _ 4 _",
+    melodyB: "9 _ _ _ _ _ 12 _ | _ _ . . 10:9 7 _ . | 8 _ . 10 _ _ 12 _ | _ _ 12 _ 11 _ . . | 9 _ _ _ _ . 11 _ | _ _ _ 13 _ . 11 _ | 10 _ . 12 _ . 10 _ | 8 _ _ _ 11 _ . 8",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "9 _ _ _ 12 _ _ _ | 11 _ _ _ 9 _ _ _ | 10 _ _ _ 13 _ _ _ | 12 _ _ _ _ _ . . | 11 _ _ _ 14 _ _ _ | 13 _ 12 _ 11 _ 9 _ | 10 _ _ _ 12 _ _ _ | 11 _ _ _ _ _ . .",
-    bridge: "0 _ _ _ 4 _ _ _ | 7 _ _ _ 9 _ _ _ | 10 _ _ 9 _ _ 7 _ | 4 _ _ _ . . . .",
+    melodyB2: ". . 9 _ _ _ 12 _ | _ _ 11 _ 9 . 7 _ | 10 _ . 13 _ _ . . | 12:10 8 _ 6 _ . . . | 7 _ _ 9 _ _ 11 _ | 12 _ . 13 _ _ . . | _ . 10 _ 9:7 5 _ . | 4 _ _ _ . . . .",
+    bridge: "4 _ . 8 _ . 9 _ | 11 _ _ . 12 _ _ . | 13 _ _ _ . . 9 _ | 6 _ _ _ . . . .",
     chordsB: [5, 5, 6, 6, 0, 0, 3, 4],
     bass: { wave: "tri", vol: 0.34, pattern: "0...0...0...0..." },
     bassB: "0.......0...4...",
     layers: [{ kind: "pad", wave: "sq", vol: 0.022, oct: 1 }],
-    kit: { timp: "x.......x.......", snare: "x.xx..x.x.xx..x.", kick: "x...x...x...x..." },
+    // The verse's march thinned (background music: fewer hits that catch the ear); the chorus marches in full.
+    kit: { timp: "x.......x.......", snare: "x.x...x.x.x...x.", kick: "x...x...x...x..." },
     kitB: { timp: "x...x...x...x...", snare: "x.xx..x.x.xx.xxx", kick: "x.......x......." },
+    // The climbers' chant, low horns joining the wall in the chorus (owner, 2026-12-12: "more like the viking music";
+    // SONG_PLAN.md: the voices layering in).
+    calls: [
+      { line: "7 _ _ _ _ _ 5 _ | 7 _ _ _ _ _ . .", voice: "brass", parts: ["B"], bars: [0, 4], oct: 0, vol: 0.05 },
+    ],
     foley: [
-      { sound: "warHorn", at: "x...............", every: 4, offset: 2, parts: ["B"] },
-      { sound: "gust", at: "x...............", every: 4, offset: 2 },
-      { sound: "beacon", at: "x...............", every: 8 },
+      // Night at the wall before the climb: the beacon blazing on its pillar, a gust off the ice.
+      { sound: "beacon", at: "x...............", parts: ["intro"], bar: 1 },
+      { sound: "gust", at: "........x.......", parts: ["intro"], bar: 3 },
+      // A gust as the first climb falters, even over the heartbeat.
+      { sound: "gust", at: "x...............", parts: ["A"], bar: 4, down: true, vol: 0.8 },
+      // The war horn as the wall itself rises in each chorus.
+      { sound: "warHorn", at: "x...............", parts: ["B"], bar: 0 },
+      // Nearly at the top: the beacon flaring above.
+      { sound: "beacon", at: "x...............", parts: ["break"], bar: 2 },
+      // Pushed back into the wind.
+      { sound: "gust", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "gust", at: "........x.......", parts: ["break"], bar: 2, down: true, vol: 0.7 },
+      // The beacon, still out of reach, as it fades.
+      { sound: "beacon", at: "x...............", parts: ["outro"], bar: 1, vol: 0.8 },
     ],
   },
 
@@ -960,24 +1270,51 @@ export const SONGS: Record<number, Song> = {
   // bar, a gallop in the bass and kick, toms tumbling down at the end of each bar.
   // Owner, 2026-12-08: "too much like Zoe's and Thunder in the Jaws": no thrash now. A galloping ride on a square lead,
   // the band only in the big parts; it opens on hooves and loose stones; the rocks come down in the chorus; dice for luck.
+  // Four passes (2026-12-15; owner: "go over every song with 4 passes ... background music for a card game"; 2026-12-12:
+  // "more guitar solos"): one ride down the pass, each sound on its moment (they were on timers): hooves over the pass
+  // before any music, the stones loosening, the slide as each chorus breaks, a guitar solo riding it out in each break,
+  // the dice rolled in the silence (a bare part), through a key up, the hooves fading. The glam doubling out (the solos
+  // are the guitar now), the bass rounded and the drums tuned to the key (the kick sat between E and F, the toms
+  // between F# and G); it reads harsh still (roughness 98: the gallop's drums and bass hitting together ten times a bar).
   125: {
     // The wall (detuned synth saws): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "saws", vol: 0.08 },
-    name: "Spend Your Luck", body: "stone", gain: 0.955, bpm: 144, root: 40, scale: DORIAN, chords: [0, 0, 6, 6, 3, 3, 4, 4], band: "drop", riff: { verse: "A.aa.aa.a.aa.aa.", chorus: "A..a..a.F..f..f." }, style: ["glam"], intro: "place", fill: "lL.lL.lL", kitTune: 0.88,
-    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A", 8], ["A2", 8], ["B", 8], ["B", 8, { lift: 2 }]],
-    lead: { wave: "p25", vol: 0.05, vib: 0.2 },
-    melody: "0 _ 0:0 2 4 _ 4:4 6 | 7 _ 6 4 _ _ . . | 6 _ 6:6 7 8 _ 8:8 9 | 10 9 _ _ 8 _ . . | 7 _ 7:7 8 9 _ 9:9 10 | 11 _ 10 9 _ _ 7 _ | 8 7 _ 6 _ _ 4 _ | 4 _ _ _ . . . .",
-    melodyB: "10 _ _ _ 11 _ 10 _ | 9 _ _ _ 7 _ . . | 11 _ _ _ 12 _ 11 _ | 10 _ _ _ 8 _ . . | 9 _ 10 11 _ _ 12 _ | 14 _ _ _ 11 _ . . | 13 _ 12 _ 11 _ 10 _ | 11 _ _ _ . . . .",
+    name: "Spend Your Luck", body: "stone", gain: 1.371, bpm: 144, root: 40, scale: DORIAN, chords: [0, 0, 6, 6, 3, 3, 4, 4], band: "drop", bandTone: "crunch", riff: { verse: "A.aa.aa.a.aa.aa.", chorus: "A..a..a.F..f..f." }, intro: "place", fill: "lL.lL.lL", kitTune: 1.01, drums: -5,
+    // The ride: down the pass; the stones loosening; the slide gathering; a solo riding it out; again; a second solo;
+    // the dice rolled in the silence; through, a key up.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 8], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 8], ["break", 4, { down: "bare" }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2, alt: true }]],
+    ending: "fade",
+    // A rider's hand: the hooves' kick square, the snare laid back, the hats pushed, the solo leaning behind.
+    hand: { kick: 0, snare: 8, hat: -3, band: 6, lead: 7, vary: 0.2 },
+    // The guitar solos in the breaks, on the band's lead guitar (owner, 2026-12-12: "more guitar solos").
+    leadBy: { break: { wave: "p25", vol: 0.034, vib: 0.4, slide: true, guitar: true } },
+    // The solo: a lick off the beat, answered higher, run down, then the same climb an octave of the mode up.
+    bridge: ". . 7 9 10 _ 9 7 | 9 _ _ . 10 12 _ . | 11 _ 10 9 7 _ . 7 | 9 _ _ _ 6 _ 4 _ | . 14 _ 12 11 _ . 9 | 11:12 14 _ . . 16 _ . | 14 _ 12 11 9 _ 11 _ | 7 _ _ _ . . . .",
+    lead: { wave: "tri", vol: 0.05, vib: 0.2, uni: 14 },
+    melody: "4 _ 4:4 7 _ . 4 _ | 2 _ . . 0 _ 2:3 4 | 6 _ _ 8 _ . 10 _ | _ _ 8:6 5 _ . . . | 3 _ 3:3 5 . 7 _ . | 9 _ _ . 8 _ 7 . | . 6 _ 4 _ . 8 _ | _ _ 11 _ . . . .",
+    melodyB: "12 _ _ 10 _ _ 14 _ | _ _ _ . 13:12 11 _ . | . 11 _ 13 _ . 11 9 | 8 _ _ _ . . 6 8 | 9 _ 7 _ _ . 4 _ | _ . 7:9 11 _ 14 _ . | 13 _ _ 10 _ _ 8 _ | _ _ . 11 _ . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "10 _ 12:12 14 _ 12 _ . | 10 _ _ _ 7 _ . . | 11 _ 13:13 15 _ 13 _ . | 11 _ _ _ 8 _ . . | 14 _ 11:11 9 _ 11 _ . | 7 _ 9:9 11 _ . . . | 13 _ 15:15 17 _ 15 _ . | 11 _ _ _ . . . .",
+    melodyB2: ". 10 10:10 12 _ . 10 _ | 7 _ _ . . . 9:10 12 | _ _ 11 _ 8 . 6 _ | 4 _ _ . 6 _ 8 . | 11 _ . 11:11 14 _ . . | 12 _ 11 _ 9 _ _ . | 8 _ . . 10 _ 13 _ | _ _ _ 15 _ _ . .",
     chordsB: [3, 3, 4, 4, 0, 0, 6, 4],
-    bass: { wave: "sq", vol: 0.28, pattern: "0.00.00.0.00.00." },
+    // The gallop's bass rounded (a triangle: the square read the harshest song, roughness 98).
+    bass: { wave: "tri", vol: 0.3, pattern: "0.00.00.0.00.00." },
     kit: { kick: "x.xx.xx.x.xx.xx.", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x.", low: "............xxxx" },
     foley: [
-      { sound: "hooves", at: "x...x...x...x...", parts: ["intro", "A", "A2", "break"], vol: 2.4 },
-      { sound: "pebbles", at: "......x.........", every: 2, offset: 1, vol: 1.8 },
-      { sound: "rockslide", at: "x...............", every: 8, offset: 4, parts: ["B"] },
-      { sound: "dice", at: "..........x.....", every: 4, offset: 3 },
+      // The rider coming over the pass before any music, stones skittering.
+      { sound: "hooves", at: "x...x...x...x...", parts: ["intro"], vol: 2.2 },
+      { sound: "pebbles", at: "......x.........", parts: ["intro"], bar: 2, vol: 1.6 },
+      // The gallop: hooves under the verses, even over the heartbeat.
+      { sound: "hooves", at: "x...x...x...x...", parts: ["A", "A2"], down: true, vol: 0.9 },
+      // The stones loosening.
+      { sound: "pebbles", at: "......x.........", parts: ["A2"], bar: 2, vol: 1.8 },
+      { sound: "pebbles", at: "..........x.....", parts: ["A2"], bar: 6, vol: 1.8 },
+      // The slide coming down as each chorus breaks.
+      { sound: "rockslide", at: "x...............", parts: ["B"], bar: 0 },
+      // The dice rolled in the silence: spend your luck.
+      { sound: "dice", at: "x...............", parts: ["break"], bar: 1, down: true },
+      { sound: "pebbles", at: "........x.......", parts: ["break"], bar: 2, down: true, vol: 1.2 },
+      // Through: the hooves fading down the far side.
+      { sound: "hooves", at: "x...x...x...x...", parts: ["outro"], vol: 1.6 },
     ],
   },
 
@@ -985,25 +1322,53 @@ export const SONGS: Record<number, Song> = {
   // the same luck line; ATTACK: a 1 KOs the attacker, a 6 the target. All-or-nothing: fast phrygian metal, the band
   // throughout, a crackling arpeggio, the lead striking like lightning.
   // Owner, 2026-12-08: "last lightning strikes, sudden drops, falls into oblivion" (reference: "Ride the Lightning"):
-  // the storm alone first, then the riff; a long fall in the chorus.
+  // the storm alone first, then the riff; a long fall in the chorus. Four passes (2026-12-15; owner: "go over every song
+  // with 4 passes ... background music for a card game"; 2026-12-12: "add some synth and sweep picking guitar solos"):
+  // one storm in the chasm, each sound on its moment (they were on timers): the storm alone, the silence over a
+  // heartbeat, the strike as the riff comes in, a sudden drop as each chorus turns, a sweep-picked guitar solo in each
+  // break with the synth arpeggio answering, into oblivion (a bare part: the fall, the thunder in the dark), the last
+  // strikes a step up; the drums down and the bass rounded (it read harsh, roughness 96).
   126: {
     // The wall (a low ritual drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "horde", vol: 0.12 },
-    name: "Thunder in the Jaws", body: "air", voicing: "tense", gain: 0.803, bpm: 160, root: 40, scale: PHRYGIAN, chords: [0, 0, 1, 1, 0, 0, 5, 6], band: "always", riff: { verse: "aaaaaaaB.aaaaaaC", chorus: "A...B..CA...B..C" }, style: ["thrash"], intro: "place", fill: "SS.SkkkK", groove: { dkick: "xxxxxxxxxxxxxxxx" }, kitTune: 1.02,
-    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A", 8], ["A2", 8], ["B", 8], ["A2", 8], ["B", 8, { lift: 1 }]],
-    lead: { wave: "saw", vol: 0.045 },
-    melody: "0 _ 1 0 3 _ 1 0 | 4 _ 3 1 _ _ 0 _ | 0 _ 1 0 3 _ 5 4 | 3 1 _ _ 0 _ . . | 7 _ 8 7 10 _ 8 7 | 11 10 _ _ 8 _ 7 _ | 6 _ 5 4 _ _ 3 _ | 1 _ _ _ 0 _ . .",
-    melodyB: "12 _ 12:12 13 12 _ 10 _ | 11 _ 10 _ 8 _ . . | 12 _ 12:12 13 14 _ 13 _ | 12 _ _ _ . . . 10:11 | 12 _ 12:12 13 12 _ 10 _ | 11 _ 10 8 _ _ 7 _ | 8:9 10:11 12 _ 13:12 11:10 9 _ | 12 _ _ _ . . . .",
+    name: "Thunder in the Jaws", body: "air", voicing: "tense", gain: 0.904, bpm: 160, root: 40, scale: PHRYGIAN, chords: [0, 0, 1, 1, 0, 0, 5, 6], band: "always", bandTone: "fuzz", riff: { verse: "aaaaaaaB.aaaaaaC", chorus: "A...B..CA...B..C" }, style: ["thrash"], intro: "place", fill: "SS.SkkkK", groove: { dkick: "xxxxxxxxxxxxxxxx" }, kitTune: 1.02, drums: -4,
+    // The storm: silence; the strike; the fall; a solo echoing down the chasm; the next strike; the fall again; a
+    // second solo; into oblivion; the last strikes, a step up.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 8], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 8], ["A2", 8], ["break", 4, { down: "bare" }], ["B", 8, { lift: 1 }], ["B", 8, { lift: 1, alt: true }]],
+    ending: "fade",
+    // A thrash band's hand: the kick square, the snare a hair late, the guitars behind, each hit its own.
+    hand: { kick: 0, snare: 6, band: 5, lead: 4, vary: 0.18 },
+    // The sweep-picked solos in the breaks, on the band's lead guitar, the synth arpeggio answering under them (owner,
+    // 2026-12-12: "add some synth and sweep picking guitar solos").
+    leadBy: { break: { wave: "p12", vol: 0.03, vib: 0.3, slide: true, oct: 1, guitar: true } },
+    // Sweeps: each chord's notes raked up in sixteenths to the top and back down; a run into the dark at the middle.
+    bridge: "0:2 4:7 9:11 14 _ 11:9 7:4 2 | 3:5 8:10 12 _ 10:8 5:3 1 _ | 4:7 9:11 14:11 9 _ . 7:4 0 | 1:3 5:8 10 _ 8:5 3 _ . | 0:2 4:7 9:11 14:16 18 _ 16:14 11 | 9:7 4:2 0:-1 -3 _ . . . | 5:7 9:12 14 _ 12:9 7 _ . | 6 _ _ _ . . . .",
+    lead: { wave: "sq", vol: 0.045 },
+    melody: "0 _ . 0 1 . . . | . . 7 _ 11 _ . . | 1 _ . 3 5 _ 3 1 | _ . . . 8 _ _ . | 4:3 1 0 _ . . 4 _ | 7 _ _ 9:8 7 _ . . | 5 _ . 9 _ . 12 _ | 10 _ 8 . 6:5 4 . .",
+    melodyB: "14 _ _ _ 12 _ . 9 | _ _ 7 _ . . 5:7 9 | 13 _ . 13 10 _ . . | 8 _ _ 6 _ _ 3 _ | 10 _ . . 12 _ 10 . | 7 _ 5 _ _ . 3:4 5 | 8 _ _ . 15 _ _ . | 12 _ 10 _ 8 _ _ .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "14 _ 12 _ 9 _ 12 _ | 14 _ 16 14 _ _ . . | 13 _ 10 _ 8 _ 10 _ | 13 _ 15 13 _ _ . . | 10 _ 12 _ 14 _ 17 _ | 14 _ 12 10 _ _ . . | 8 _ 10 _ 12 _ 15 _ | 14 _ _ _ . . 13:14 15:16",
+    melodyB2: ". . 12 _ 14 _ . . | 14:12 9 _ . 7 _ . . | 6 _ 8 _ . 10 _ _ | 13 _ . . 10:8 6 _ . | 5 _ _ 7 _ _ 10 _ | _ _ 12 _ . . . 10 | 15 _ _ _ . 12 _ . | _ _ 8 _ 5 _ . .",
     chordsB: [5, 5, 6, 6, 3, 3, 1, 1],
-    bass: { wave: "sq", vol: 0.28, pattern: "0.0.0.0.0.0.0.1." },
+    // The bass rounded (a triangle: the song read harsh, roughness 96).
+    bass: { wave: "tri", vol: 0.3, pattern: "0.0.0.0.0.0.0.1." },
     layers: [{ kind: "arp", wave: "sq", vol: 0.02, oct: 2, pattern: "0101010101010101" }],
     kit: { kick: "x.x.x.x.x.x.x.x.", snare: "....x.......x...", hat: "x.x.x.x.x.x.x.x.", metal: "...x.......x...." },
     foley: [
-      { sound: "lightning", at: "x...............", every: 4, offset: 1 },
-      { sound: "rumble", at: "x...............", every: 4, offset: 3 },
-      { sound: "fall", at: "........x.......", every: 8, offset: 6, parts: ["B", "break"] },
+      // The storm alone first (owner, 2026-12-08, after "Ride the Lightning"): thunder rolling, then the strike.
+      { sound: "rumble", at: "x...............", parts: ["intro"], bar: 0 },
+      { sound: "lightning", at: "x...............", parts: ["intro"], bar: 2 },
+      // The silence before the strike: thunder far off over the heartbeat.
+      { sound: "rumble", at: "x...............", parts: ["A"], bar: 4, down: true, vol: 0.8 },
+      // The strike as the riff comes in, and a sudden drop as each chorus turns.
+      { sound: "lightning", at: "x...............", parts: ["A2"], bar: 0 },
+      { sound: "fall", at: "........x.......", parts: ["B"], bar: 6 },
+      // A strike lighting the chasm as each solo starts.
+      { sound: "lightning", at: "x...............", parts: ["break"], bar: 0 },
+      // Into oblivion: the long fall, then the thunder in the dark.
+      { sound: "fall", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "rumble", at: "x...............", parts: ["break"], bar: 2, down: true },
+      // The storm passing on.
+      { sound: "rumble", at: "x...............", parts: ["outro"], bar: 1, vol: 0.8 },
     ],
   },
 
@@ -1012,25 +1377,42 @@ export const SONGS: Record<number, Song> = {
   // falling stone, timpani, a choir pad and a horn lead.
   // Owner, 2026-12-08: "epic march up the mountain side", "speed it up, not really power metal": a march at 120,
   // the marching snare alone first, the band only in the big parts, no thrash; boots in snow, old bones, an eagle.
+  // Four passes (2026-12-15; owner: "go over every song with 4 passes ... background music for a card game"): one
+  // march to the peak, each sound on its moment (they were on timers): setting out over a heartbeat, boots in the snow,
+  // past the dragon's bones, the eagle overhead and at each view, the avalanche and the wait after it (pulled back to a
+  // heartbeat: SONG_PLAN.md, the avalanche as the valley before the peak), the peak a key up and the song ending on it;
+  // the glam doubling out and the drums down (it read harsh, roughness 83, its hits standing out).
   127: {
     // The wall (a low ritual drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "horde", vol: 0.09 },
-    name: "One Part Skeleton", body: "air", voicing: "open", gain: 1.069, bpm: 120, root: 36, scale: HARMONIC, chords: [0, 0, 5, 5, 3, 3, 6, 4], band: "drop", riff: { verse: "A..aA..aA..aB.b.", chorus: "A.......E...D..." }, style: ["glam"], intro: "drums", fill: "S..sS..s", kitTune: 0.76,
-    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8], ["B", 8, { lift: 2 }]],
+    name: "One Part Skeleton", body: "air", voicing: "open", gain: 1.34, bpm: 120, root: 36, scale: HARMONIC, chords: [0, 0, 5, 5, 3, 3, 6, 4], band: "drop", bandTone: "jangle", riff: { verse: "A..aA..aA..aB.b.", chorus: "A.......E...D..." }, intro: "drums", fill: "S..sS..s", kitTune: 0.76, drums: -5,
+    // The march: setting out; climbing past the bones; the view; on; higher; the avalanche and the wait after it;
+    // on again; the peak, a key up, the song ending on it.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: true }], ["A2", 8], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2, alt: true }]],
+    // A marching band's hand: the timpani square, the snare dragging a little, every stroke its own.
+    hand: { timp: 0, kick: 0, snare: 7, band: 6, lead: 5, vary: 0.2 },
     lead: { wave: "p25", vol: 0.055, vib: 0.35 },
-    melody: "0 _ _ _ 2 _ 4 _ | 7 _ _ _ 6 _ . . | 5 _ _ _ 4 _ 2 _ | 4 _ _ _ . . . . | 3 _ _ _ 5 _ 7 _ | 9 _ _ _ 8 _ 7 _ | 6 _ _ _ 4 _ 6 _ | 7 _ _ _ . . . .",
-    melodyB: "9 _ _ _ 8 _ 7 _ | 5 _ _ _ 7 _ . . | 10 _ _ _ 9 _ 8 _ | 7 _ _ _ . . . . | 7 _ 9 _ 11 _ 12 _ | 14 _ _ 11 _ _ . . | 13 _ _ _ 11 _ 9 _ | 11 _ _ _ . . . .",
+    melody: "0 _ _ 4 . 4 7 _ | _ _ 6:7 9 _ . . . | 9 _ _ 7 _ . 5 _ | _ . 2 _ 4 . . . | 3 _ _ 5 . 5 7 _ | 10 _ _ . 8 _ 7 . | 6 _ . 8 _ . 10 _ | 11 _ _ _ . . 6 _",
+    melodyB: "12 _ _ _ 14 . 12 9 | _ _ . . 7 _ 9 . | 10 _ _ 12 _ . 14 _ | _ _ 13:14 12 _ . . . | 11 _ . 9 _ 7 _ . | . . 4 _ 7 _ 9:10 11 | 13 _ _ _ 15 _ _ . | _ . 13 _ 11 _ . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "12 _ _ _ 14 _ _ _ | 9 _ _ _ 7 _ . . | 10 _ _ _ 12 _ 14 _ | 12 _ _ _ . . . . | 14 _ 18 _ 16 _ 14 _ | 14 _ _ 11 _ _ . . | 13 _ _ _ 15 _ 17 _ | 18 _ _ _ . . . .",
+    melodyB2: ". 9 _ 12 . 12 14 _ | _ _ _ 16 _ . . . | 14 _ 12 _ . 10 _ . | 8:9 10 _ . 12 _ _ . | 11 _ _ 14 _ . 11 _ | 9 _ . 7 _ . 3 _ | 6 _ 8 _ 10 _ 13 _ | _ _ _ 11 _ _ . .",
     chordsB: [5, 5, 3, 3, 0, 0, 6, 4],
     bass: { wave: "tri", vol: 0.36, pattern: "0.......0...0..." },
     layers: [{ kind: "pad", wave: "saw", vol: 0.02, oct: 1, parts: ["A2", "B", "break"] }],
     kit: { timp: "x.......x.......", kick: "x.......x.......", snare: "x..xx.x.x..xx.xx", metal: "x..............." },
     foley: [
-      { sound: "snowCrunch", at: "x...x...x...x...", parts: ["A", "A2", "break"], vol: 0.7 },
-      { sound: "boneRattle", at: "......x.........", every: 4, offset: 1 },
-      { sound: "eagle", at: "x...............", every: 8, offset: 2 },
-      { sound: "avalanche", at: "x...............", every: 8, offset: 4, parts: ["B"] },
+      // Boots in the snow under the march, even as it sets out over a heartbeat.
+      { sound: "snowCrunch", at: "x...x...x...x...", parts: ["A", "A2"], down: true, vol: 0.7 },
+      // Climbing past the old bones; the eagle overhead.
+      { sound: "boneRattle", at: "......x.........", parts: ["A2"], bar: 3 },
+      { sound: "eagle", at: "x...............", parts: ["A2"], bar: 6 },
+      // The view as each chorus opens: the eagle again.
+      { sound: "eagle", at: "........x.......", parts: ["B"], bar: 0, vol: 0.8 },
+      // The avalanche, and the wait in the silence after it.
+      { sound: "avalanche", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "snowCrunch", at: "x.......x.......", parts: ["break"], bar: 3, down: true, vol: 0.5 },
+      // At the peak: the eagle once more.
+      { sound: "eagle", at: "x...............", parts: ["outro"], bar: 0 },
     ],
   },
 
@@ -1038,45 +1420,82 @@ export const SONGS: Record<number, Song> = {
   // Gemstone Oasis (vibe sheet, and the owner's desert references, measured from Desert Dwellers' "Utterly Intertwined":
   // about 99 bpm, D minor with a flat seventh, the bass held on D for minutes, dark and bass-heavy): a mirage at the
   // oasis. Downtempo at 99 in D dorian over a D drone (A only at the turn): a didgeridoo, a deep wobbling sub, hand
-  // drums, a breathy flute with vibrato over a shimmering arpeggio. No band.
+  // drums, a breathy flute with vibrato over a shimmering arpeggio. No band. Four passes (2026-12-15; owner: "go over
+  // every song with 4 passes ... background music for a card game"; 2026-12-08: "fortune tellers, merchants, glistening
+  // water and glistening gems bring travelers from far and wide, some friend some foe"): one day at the oasis, each sound
+  // on its moment (they were on timers): a caravan coming in before any music, the mirage over a heartbeat (the flute as
+  // the storyteller), arriving, the market of fortune tellers as each chorus opens, travellers friend and foe, night
+  // falling (pulled back to a heartbeat and the water), the night by the water; shorter (3:35 to about 2:55).
   128: {
     // The wall (a reedy drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "organ", vol: 0.05 },
-    name: "Myth of the Caravans", body: "water", voicing: "open", gain: 0.918, bpm: 99, root: 38, scale: DORIAN, chords: [0, 0, 0, 0, 0, 0, 4, 4], style: ["tribal"], intro: "place", fill: ".l..m.h.", groove: { kick: "x.....x...x.....", clap: "....x.......x...", doum: "x..x......x.....", tek: "..x.xx.x.x..x.xx", drone: true }, kitTune: 0.94,
-    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8], ["B", 8]],
+    name: "Myth of the Caravans", body: "water", voicing: "open", gain: 1.073, bpm: 99, root: 38, scale: DORIAN, chords: [0, 0, 0, 0, 0, 0, 4, 4], style: ["tribal"], intro: "place", fill: ".l..m.h.", groove: { kick: "x.....x...x.....", clap: "....x.......x...", doum: "x..x......x.....", tek: "..x...x...x..x..", drone: true }, kitTune: 0.94,
+    // The day: the mirage; arriving; the market; travellers, friend and foe; the market again; night falling; the
+    // last of the market; the night by the water.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: true }], ["B", 8], ["A", 8, { down: true }]],
+    ending: "fade",
+    // A storyteller's hand: the drums loose, the flute well behind the beat, nothing struck the same twice.
+    hand: { high: 6, mid: 4, shaker: -4, lead: 14, vary: 0.2 },
     lead: { wave: "sine", vol: 0.1, vib: 0.5, echo: true, slide: true },
-    melody: "4 _ 5 4 2 _ 1 _ | 0 _ _ _ 1 _ . . | 2 _ 4 5 6 _ 5 4 | 5 _ _ _ . . . . | 7 _ 8 7 6 _ 5 _ | 4 _ 5 _ 4 _ 2 _ | 1 _ 2 _ 1 _ 0 _ | 0 _ _ _ . . . .",
-    melodyB: "9 _ 8 _ 7 _ 8 _ | 9 _ _ _ . . . . | 11 _ 9 _ 8 _ 9 _ | 7 _ _ _ . . . . | 8 _ 9 _ 8 _ 7 _ | 6 _ 5 _ 4 _ . . | 5 _ 4 _ 2 _ 1 _ | 0 _ _ _ . . . .",
+    melody: "7 _ _ 6:7 5 _ _ . | . . 4 _ _ 2:3 4 _ | _ _ . . 9 _ 7 _ | 8:7 5 _ _ _ . . . | 2 _ . 4 _ 5:6 7 _ | _ _ _ . 10 _ . 9 | 8 _ _ _ 6:5 4 . . | . . 1 _ 2 _ _ .",
+    melodyB: "11 _ _ 9 _ . 12 _ | _ _ 12:13 12 _ . . . | . . 8 _ 11 _ _ . | 10:11 13 _ _ . . 11 _ | 9 _ _ . 7 _ 5 _ | _ . 6:5 4 _ . . . | 11 _ _ _ . 14 _ . | 12 _ _ _ 11 _ . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "11 _ 9 _ 13 _ 11 _ | 9 _ _ _ . . . . | 11 _ 13 _ 15 _ 13 _ | 11 _ _ _ . . . . | 14 _ 11 _ 9 _ 11 _ | 7 _ _ _ 9 _ . . | 8 _ 7 _ 4 _ 2 _ | 7 _ _ _ . . . .",
+    melodyB2: ". 13 _ 11 . 9 _ _ | 8 _ _ . . . 9:11 13 | _ _ 11 _ . 8 _ . | 6 _ _ _ 8:9 10 _ . | 11 _ . . 14:13 11 _ . | 9 _ _ _ _ . 7 _ | _ . 5:6 7 _ 9 _ . | 4 _ _ _ _ . . .",
     chordsB: [2, 2, 4, 4, 0, 0, 0, 0],
     bass: { wave: "sine", vol: 0.34, pattern: "0.......0.4....." },
-    layers: [{ kind: "arp", wave: "sine", vol: 0.028, oct: 3, pattern: "0123432101234321", parts: ["A2", "B", "break"] }],
+    layers: [{ kind: "arp", wave: "sine", vol: 0.028, oct: 3, pattern: "0.1.2.3.4.3.2.1.", parts: ["A2", "B", "break"] }],
     kit: { shaker: "o.o.o.o.o.o.o.o." },
     foley: [
-      { sound: "gemGlint", at: "......x.......x.", every: 2, vol: 1.6 },
-      { sound: "ripple", at: "x...............", every: 2, offset: 1, vol: 1.8 },
-      { sound: "camelBells", at: "........x.......", every: 4, offset: 2 },
-      { sound: "crystalBall", at: "x...............", every: 8, offset: 3 },
+      // A caravan coming in over the sand before any music, the water ahead.
+      { sound: "camelBells", at: "x.......x.......", parts: ["intro"], bar: 0 },
+      { sound: "ripple", at: "x...............", parts: ["intro"], bar: 2, vol: 1.6 },
+      // The mirage: gems glinting on the water, over the heartbeat (and again in the night).
+      { sound: "gemGlint", at: "......x.........", parts: ["A"], bar: 3, down: true, vol: 1.4 },
+      { sound: "ripple", at: "x...............", parts: ["A"], bar: 6, down: true, vol: 1.4 },
+      // Arriving: the caravan's bells, the water's edge.
+      { sound: "camelBells", at: "........x.......", parts: ["A2"], bar: 0 },
+      { sound: "ripple", at: "x...............", parts: ["A2"], bar: 4, vol: 1.6 },
+      // The market of fortune tellers: a crystal ball as each chorus opens, gems for sale.
+      { sound: "crystalBall", at: "x...............", parts: ["B"], bar: 0 },
+      { sound: "gemGlint", at: "......x.......x.", parts: ["B"], bar: 4, vol: 1.4 },
+      // Travellers from far and wide, some friend, some foe: another caravan in; at nightfall only the water.
+      { sound: "camelBells", at: "x...............", parts: ["break"], bar: 1 },
+      { sound: "ripple", at: "x...............", parts: ["break"], bar: 0, down: true, vol: 1.4 },
+      // The night by the water.
+      { sound: "gemGlint", at: "x...............", parts: ["outro"], bar: 1, vol: 1.2 },
     ],
   },
 
   // Spiny Gardens (vibe sheet, and the owner's references, Beats Antique's "Dope Crunk" and Desert Dwellers' groove):
   // a prickly tribal strut at 100 in D phrygian dominant (the reference's harmonic C#), held on D: the slow crunk beat, darbuka, a brass-like stab on the off-beats, and a
-  // staccato lead that still goes "ouch". No band.
+  // staccato lead that still goes "ouch". No band. Four passes (2026-12-15; owner: "go over every song with 4 passes
+  // ... background music for a card game"): one way through the cacti, each sound on its moment (they were on timers):
+  // careful steps over a heartbeat (voices.ts `sandStep`, its own), a prick and the horns' yelp, a rattlesnake in the
+  // thick of it, frozen still while it rattles close by (pulled back), out a key up; a body under the spines (the wall
+  // fuller, a low held chord), the hats thinned to the beat, shorter (3:33 to about 2:35).
   129: {
     // The wall (a reedy drone): owner, 2026-12-13, a held body under every song so its shape flows.
-    wall: { sound: "organ", vol: 0.05 },
-    name: "I Hate Cactuses", body: "air", gain: 1.022, bpm: 100, root: 38, scale: PHRYG_DOM, chords: [0, 0, 0, 0, 1, 1, 0, 0], style: ["tribal"], intro: "bass", fill: "..x.x.xx", groove: { kick: "x..x......x.x...", clap: "....x..x....x...", hat: "x.x.x.x.x.x.x.x.", doum: "x.....x.x.......", tek: ".x.x..x...x.x..x" }, kitTune: 1.12,
-    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8], ["B", 8]],
+    wall: { sound: "organ", vol: 0.08 },
+    name: "I Hate Cactuses", body: "air", gain: 1.062, bpm: 100, root: 38, scale: PHRYG_DOM, chords: [0, 0, 0, 0, 1, 1, 0, 0], style: ["tribal"], intro: "bass", fill: "..x.x.xx", groove: { kick: "x..x......x.x...", clap: "....x..x....x...", hat: "x...x...x...x...", doum: "x.....x.x.......", tek: ".x.x..x...x.x..x" }, kitTune: 1.12,
+    // The way through: careful steps; a prick; the strut through the thick of it; stopping to look; on; a rattle close
+    // by, frozen still; out, a key up.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: true }], ["B", 8, { lift: 2 }]],
+    ending: "fade",
+    // A wary hand: the claps a hair late, the hand drums loose, the lead picking its way just behind, no two alike.
+    hand: { clap: 8, high: 5, mid: 3, lead: 8, vary: 0.2 },
     lead: { wave: "tri", vol: 0.07, staccato: true },
-    melody: "0 _ 0 _ 4 _ 4 _ | 5 _ 4 _ 2 _ . . | 1 _ 1 _ 4 _ 4 _ | 5 _ 4 1 _ _ . . | 7 _ 7 _ 6 _ 5 _ | 4 _ 5 _ 4 _ . . | 2 _ 1 _ 0 _ -1 _ | 0 _ _ _ . . . .",
-    melodyB: "7 . 7 . 8 _ 7 _ | 5 _ 4 _ 2 _ . . | 8 . 8 . 9 _ 8 _ | 7 _ 5 _ 4 _ . . | 7 . 7 . 8 _ 9 _ | 8 7 _ _ 5 _ . . | 4 _ 5 _ 4 _ 1 _ | 0 _ _ _ . . . .",
+    melody: "0 . 2 . . 4 1 0 | . . 5 _ 4 . . 2 | 3 . . 3 4 . 6 . | 5 _ 4 . 1 . . . | 1 . 5 . 3 . . 8 | _ . 6 5 _ . 3 . | . 2 4 . 7 . 6:5 4 | 1 _ 0 . . . . .",
+    melodyB: "7 . . 11 _ . 9 . | . 8 7 . . 4 . . | 11 _ . 8 . 6 . . | 4 . 6 . 8 _ . . | . 12 . 10 _ . 8 . | 15 _ . . 13 . 12 . | . . 11 . 9 . 7 . | 8 . 7 . . . . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "11 . 9 . 7 _ 9 _ | 11 _ 12 _ 11 _ . . | 11 . 13 . 15 _ 13 _ | 11 _ 10 _ 8 _ . . | 8 . 10 . 12 _ 10 _ | 8 _ 7 _ 5 _ . . | 2 _ 4 _ 2 _ 1 _ | 0 _ _ _ . . 1 2",
+    melodyB2: ". 9 . 11 . 14 _ . | 12 . 11 . . 7 . . | 8 . . 4 . 6 _ . | . 8 . 11 _ . . . | 10 . 8 . . 12 . 10 | . . 8 . 7 _ 5 . | 4 . 7 . 11 . 9 . | 7 _ 8 . . . . .",
     chordsB: [0, 0, 4, 4, 1, 1, 0, 0],
     bass: { wave: "sine", vol: 0.36, pattern: "0.......0..0...." },
-    layers: [{ kind: "stab", wave: "saw", vol: 0.03, oct: 1, pattern: "......x...x...x." }],
+    layers: [
+      { kind: "stab", wave: "p25", vol: 0.03, oct: 1, pattern: "......x...x...x." },
+      // A body under the spines: a low held chord, so the shape holds between the plucked notes (SONG_PLAN.md: the
+      // narrowest song, its shape barely held).
+      { kind: "pad", wave: "tri", vol: 0.024 },
+    ],
     kit: { shaker: "o.o.o.o.o.o.o.o." },
     calls: [
       // The cactus's "ouch" as a horn stab that yelps and falls, in the gaps (the placeholder ouch replaced).
@@ -1084,8 +1503,20 @@ export const SONGS: Record<number, Song> = {
       { line: ". . . . 14:11 . . .", voice: "brass", parts: ["A", "A2", "B"], bars: [7], vol: 0.06 },
     ],
     foley: [
-      { sound: "prick", at: "..........x.....", every: 2, offset: 1 },
-      { sound: "rattle", at: "x...............", every: 4, offset: 2 },
+      // Careful steps on the sand, from the first bass notes and on under the heartbeat.
+      { sound: "sandStep", at: "x.......x.......", parts: ["intro"], bar: 1 },
+      { sound: "sandStep", at: "x.......x.......", parts: ["intro"], bar: 3 },
+      { sound: "sandStep", at: "x.......x.......", parts: ["A"], down: true },
+      // A prick, and the yelp the horns already answer with.
+      { sound: "prick", at: "..........x.....", parts: ["A2"], bar: 2 },
+      { sound: "prick", at: "......x.........", parts: ["B"], bar: 6 },
+      // A rattlesnake somewhere in the thick of it.
+      { sound: "rattle", at: "x...............", parts: ["B"], bar: 3, vol: 0.8 },
+      // Close by: frozen still while it rattles.
+      { sound: "rattle", at: "x...............", parts: ["break"], bar: 0, down: true },
+      { sound: "rattle", at: "........x.......", parts: ["break"], bar: 2, down: true, vol: 0.8 },
+      // Out the far side.
+      { sound: "sandStep", at: "x.......x.......", parts: ["outro"], bar: 0 },
     ],
   },
 
@@ -1093,25 +1524,46 @@ export const SONGS: Record<number, Song> = {
   // bass): the snake charmer among the ruins, at 102 in D minor on the reference's D drone: a winding lead with deep
   // vibrato and echo, the groove, darbuka, the didgeridoo drone and the deep sub; the band rising in the chorus.
   // Owner, 2026-12-08: "sounds too much like the other songs": the snake charmer's pungi alone first, then faster
-  // (116) and in harmonic minor, unlike the other Sands songs' slow D groove; a hiss, a stone door, scarabs.
+  // (116) and in harmonic minor, unlike the other Sands songs' slow D groove; a hiss, a stone door, scarabs. Four
+  // passes (2026-12-15; owner: "go over every song with 4 passes ... background music for a card game"): one way into
+  // the ruins and out, each sound on its moment (they were on timers): the charmer's pipe alone, the snake stirring
+  // under a heartbeat, uncoiling (the build), rising as each chorus breaks, the stone door grinding shut (pulled back:
+  // the valley), the chase out a key up (SONG_PLAN.md: the flattest song).
   130: {
     // The wall (a low ritual drone): owner, 2026-12-13, a held body under every song so its shape flows.
     wall: { sound: "horde", vol: 0.08 },
-    name: "Get Some Boots", body: "stone", voicing: "tense", gain: 0.763, bpm: 116, root: 38, scale: HARMONIC, chords: [0, 0, 0, 0, 5, 5, 4, 4], band: "drop", riff: { verse: "A..b...aA..b.a..", chorus: "A.....b.A...a.b." }, style: ["tribal"], intro: "lead", fill: ".m.l..ml", groove: { kick: "x.......x..x....", clap: "........x.......", doum: "x...x.....x...x.", tek: "...x..x.xx...x.." }, kitTune: 0.98,
-    form: [["A", 8], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4], ["A2", 8], ["B", 8], ["B", 8]],
+    name: "Get Some Boots", body: "stone", voicing: "tense", gain: 0.757, bpm: 116, root: 38, scale: HARMONIC, chords: [0, 0, 0, 0, 5, 5, 4, 4], band: "drop", bandTone: "growl", riff: { verse: "A..b...aA..b.a..", chorus: "A.....b.A...a.b." }, style: ["tribal"], intro: "lead", fill: ".m.l..ml", groove: { kick: "x.......x..x....", clap: "........x.......", doum: "x...x.....x...x.", tek: "...x..x.xx...x.." }, kitTune: 0.98,
+    // Into the ruins: the charmer over a sleeping snake; the snake uncoiling; it rises; deeper in; uncoiling again;
+    // risen; the stone door grinding shut; the chase out, a key up.
+    form: [["A", 8, { down: true }], ["A2", 8], ["B", 8], ["break", 4], ["A", 8], ["A2", 8], ["B", 8, { alt: true }], ["break", 4, { down: true }], ["B", 8, { lift: 2 }], ["B", 8, { lift: 2, alt: true }]],
+    ending: "fade",
+    // A charmer's hand: the drums loose, the pipe behind the beat, swaying, each hit its own.
+    hand: { high: 5, mid: 3, clap: 7, lead: 10, vary: 0.2 },
     lead: { wave: "p12", vol: 0.05, vib: 0.7, slide: true, echo: true },
-    melody: "0 _ 1 _ 2 _ 1 _ | 0 _ _ _ . . . . | 4 5 _ _ 4 _ 2 _ | 1 _ _ _ . . . . | 4 _ 5 6 7 _ 6 5 | 4 _ 2 _ 1 _ 0 _ | 1 2 _ 1 _ _ -1 _ | 0 _ _ _ . . . .",
-    melodyB: "7 _ 8 _ 9 _ 8 _ | 7 _ _ _ 5 _ . . | 8 9 _ _ 8 _ 7 _ | 8 _ _ _ . . . . | 6 _ 7 _ 8 _ 7 _ | 6 _ 5 _ 4 _ 2 _ | 4 _ 2 1 _ _ 2 _ | 0 _ _ _ . . . .",
+    melody: "0 _ . 1 2 _ 1:0 -1 | 0 _ _ . . 4 _ . | 5 _ 6 _ 5 . 4:2 1 | 2 _ _ _ _ . . . | . . 7 _ 9:7 5 _ 6 | _ _ 5 . 4 _ . . | 4 . 6 _ 8 _ . 6 | 5:6 4 _ _ . . . .",
+    melodyB: "9 _ _ 11 _ . 13 _ | _ . 12:13 12 _ 11 . . | 8 _ . 11 _ . 12 _ | _ _ _ . 12 _ 11 . | 9 _ 6 _ _ . 4 _ | _ . 5 6 7 _ . . | 10 _ _ 12 _ _ 14 _ | _ _ 12 . 10 _ . .",
     // The second chorus's own tune (owner, 2026-12-12: two passes after the references).
-    melodyB2: "9 _ 11 _ 9 _ 7 _ | 9 _ _ _ . . . . | 11 _ 15 _ 13 _ 11 _ | 11 _ 12 _ 13 _ . . | 14 _ 12 _ 11 _ 9 _ | 8 _ 9 _ 11 _ . . | 10 _ 14 _ 12 _ 10 _ | 7 _ _ _ . . . .",
+    melodyB2: ". 13 _ 12 . 11 _ . | 9 _ 11:12 13 _ _ . . | 15 _ . 13 _ 11 . 8 | _ _ . . 11:12 13 _ . | 14 _ . . 11 _ 9 . | 7 _ 6 _ 5 . . . | 3 _ . 5 _ 7 _ 10 | _ _ 12 _ _ . . .",
     chordsB: [2, 2, 4, 4, 0, 0, 3, 3],
     bass: { wave: "sine", vol: 0.34, pattern: "0.....0.0..1...." },
     kit: { shaker: "o.o.o.o.o.o.o.o." },
     foley: [
-      { sound: "hiss", at: "........x.......", every: 2, offset: 1, parts: ["intro", "A", "A2", "B", "break"], vol: 2 },
-      { sound: "stoneDoor", at: "x...............", every: 8, offset: 1, parts: ["intro", "B", "break"], vol: 1.5 },
-      { sound: "sandGust", at: "x...............", every: 2, parts: ["intro", "A", "A2", "break"], vol: 1.4 },
-      { sound: "scarabs", at: "....x...........", every: 4, offset: 2 },
+      // The ruins before the charmer's first notes: a gust of sand.
+      { sound: "sandGust", at: "x...............", parts: ["intro"], bar: 0, vol: 1.4 },
+      // The snake stirring under the heartbeat.
+      { sound: "hiss", at: "........x.......", parts: ["A"], bar: 5, down: true, vol: 1.6 },
+      // Uncoiling: a hiss, scarabs scattering from the stones.
+      { sound: "hiss", at: "x...............", parts: ["A2"], bar: 1, vol: 1.8 },
+      { sound: "scarabs", at: "....x...........", parts: ["A2"], bar: 4 },
+      // It rises as each chorus breaks.
+      { sound: "hiss", at: "x...............", parts: ["B"], bar: 0, vol: 2 },
+      { sound: "scarabs", at: "....x...........", parts: ["B"], bar: 6 },
+      // Deeper into the ruins, the sand blowing through; then the stone door grinding shut behind you.
+      { sound: "sandGust", at: "x...............", parts: ["break"], bar: 0, vol: 1.4 },
+      { sound: "stoneDoor", at: "x...............", parts: ["break"], bar: 0, down: true, vol: 1.5 },
+      { sound: "scarabs", at: "........x.......", parts: ["break"], bar: 2, down: true },
+      // Out into the open sand.
+      { sound: "sandGust", at: "x...............", parts: ["outro"], bar: 1, vol: 1.2 },
     ],
   },
 
@@ -1133,15 +1585,15 @@ export const TITLE_SONG: Song = {
   // the hook. Its life: the keys wake it as they wake the real theme; the verse, the call, the first run; the verse
   // again, the call answered differently, the second run; the heart alone, a held breath, and the last call a key up.
   wall: { sound: "saws", vol: 0.1 },
-  name: "Are You Ready?", gain: 2.075, air: 5, bpm: 136, root: 36, scale: MINOR,
+  name: "Are You Ready?", gain: 2.18, air: 5, bpm: 136, root: 36, scale: MINOR,
   chords: [0, 0, 6, 6, 5, 5, 4, 4],
   chordsB: [2, 6, 0, 5, 2, 6, 3, 4],
   intro: "pad",
   form: [["A", 8], ["A2", 8, { alt: true }], ["B", 8], ["break", 8], ["A", 8], ["A2", 8, { alt: true }], ["B", 8, { alt: true }], ["break", 8], ["A", 4, { down: true }], ["break", 2, { down: "bare" }], ["B", 8, { lift: 2 }]],
   fill: "SS.sMmL.",
-  lead: { wave: "saw", vol: 0.045, vib: 0.15, slide: true, oct: 1 },
+  lead: { wave: "sq", vol: 0.045, vib: 0.15, slide: true, oct: 1 },
   // The chorus and the solos on the lead guitar (dry, on the band).
-  leadBy: { break: { wave: "saw", vol: 0.03, vib: 0.4, slide: true, oct: 1, guitar: true }, B: { wave: "saw", vol: 0.042, vib: 0.3, slide: true, guitar: true } },
+  leadBy: { break: { wave: "p12", vol: 0.03, vib: 0.4, slide: true, oct: 1, guitar: true }, B: { wave: "p25", vol: 0.042, vib: 0.3, slide: true, guitar: true } },
   // The verse's first half: starting off the beat, climbing C minor, stepping down through B-flat and A-flat, turning
   // on B natural over G and left open.
   melody: ". 11 _ 9 _ 12 _ 11 | 10 _ 9 7 _ . 4 6 | 8 _ _ 6 _ 8 10 _ | 9 8 _ _ 6 _ . . | . 12 _ 11 _ 9 _ 7 | 9 _ _ 10 _ _ 12 _ | 11 _ 13# _ 14 _ 15 _ | 13# _ _ _ . . . .",
@@ -1156,14 +1608,14 @@ export const TITLE_SONG: Song = {
   // natural over G; rests where the ear does not expect them; bent into the held notes.
   bridge: ". . 11 13 14 _ _ . | . 11 13 14 _ . 18 _ | 17 _ 15:13 10 _ . . 13 | 15 _ _ _ 17 _ 15 13 | 12 _ . 12 14 _ 16 _ | 19 _ _ 16 _ _ 14 12 | 11 _ 12 _ 13# _ 14 15 | 18 _ _ 17 15 _ 13# _",
   // A punk bass: driving eighths on the root, the fifth leaning in at the end of the bar.
-  bass: { wave: "saw", vol: 0.16, pattern: "0.0.0.0.0.0.4.0." },
+  bass: { wave: "sq", vol: 0.16, pattern: "0.0.0.0.0.0.4.0." },
   // The chorus bass bouncing to the octave on the off-beats, driving it (2026-12-14: "it needs higher energy").
   bassB: "0.0o0.0o4.4o2.0o",
   layers: [
     // The keys, as the real theme opens: held chords in the verses, resting under the solos.
     { kind: "pad", wave: "saw", vol: 0.02, parts: ["intro", "A", "A2", "outro"] },
     // The chorus's synth stabs pushing against the beat.
-    { kind: "stab", wave: "saw", vol: 0.03, oct: 1, pattern: "x.x.x.x.x.x...x.", parts: ["B"] },
+    { kind: "stab", wave: "p25", vol: 0.03, oct: 1, pattern: "x.x.x.x.x.x...x.", parts: ["B"] },
     // A synth running under the chorus, its energy.
     { kind: "arp", wave: "p25", vol: 0.02, oct: 2, pattern: "0.2.1.4.0.2.3.4.", parts: ["B"] },
   ],
@@ -1173,6 +1625,8 @@ export const TITLE_SONG: Song = {
   kitB: { kick: "x...x.x.x...xx..", k808: "x.......x.......", snare: "....x.......x.xx", clap: "....x.......x...", hat: "xoxoxoxoxoxoxoxo", metal: "..x...x...x...x." },
   hand: { snare: 4, clap: 5, hat: -3, vary: 0.12 },
   kitTune: 0.85,
+  // Its drums a little down (2026-12-15, background music: the hits stood out, punch 11), the chorus's drive kept.
+  drums: -2,
   // The hook shouted like a crowd, a horn section on the beat (Danger Days).
   calls: [
     { line: "16 16 _ 18 _ 16 _ 13 | 15 _ _ _ 13 _ 15 _", voice: "brass", parts: ["B"], bars: [0, 4], vol: 0.05, oct: 1 },

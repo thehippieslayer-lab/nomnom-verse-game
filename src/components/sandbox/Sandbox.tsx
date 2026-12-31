@@ -5,7 +5,8 @@ import { describeSpace, laneSectors, type LaneSector } from "@/engine/board";
 import { describeAction } from "@/engine/debug";
 import { heartsLeft } from "@/engine/engine";
 import { Kernel } from "@/engine/kernel";
-import { logFor } from "@/engine/view";
+import { logSince } from "@/engine/view";
+import { logCount } from "@/engine/query";
 import {
   attach,
   bodiesAt,
@@ -26,6 +27,9 @@ import type { GameAction, GameState, GearRole, Inst, Phase, StatKey } from "@/en
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RowBoard } from "@/components/game/RowBoard";
 import { LayoutEditor } from "./LayoutEditor";
+import { RulesAnswer } from "./RulesAnswer";
+import { Companion } from "./Companion";
+import { sameAction } from "@/engine/actions";
 import { AttackLayer } from "@/components/game/table/AttackLayer";
 import { fxFor, type Fx } from "@/components/game/table/useMatch";
 import { useFlip } from "@/components/game/table/useFlip";
@@ -248,13 +252,16 @@ export function Sandbox() {
 
   const legal = useMemo(() => Kernel.legal(s), [s]);
   const labels = useMemo(() => labelsFor(s, legal), [s, legal]);
+  // The RULES ANSWER panel's action, by its label: it stays while the same action is offered.
+  const [asked, setAsked] = useState<string | null>(null);
+  const askedAt = asked == null ? -1 : labels.indexOf(asked);
   /** Every action since setup with the log lines it left: dice, damage, KOs, card lines. */
   const steps = useMemo<Step[]>(() => {
     const out: Step[] = [];
     let cur = run.start;
     for (const a of run.actions) {
       const next = Kernel.apply(cur, a);
-      out.push({ did: describeAction(cur, a), lines: logFor(next, null).slice(cur.log.length) });
+      out.push({ did: describeAction(cur, a), lines: logSince(next, logCount(cur), null) });
       cur = next;
     }
     return out;
@@ -667,9 +674,19 @@ export function Sandbox() {
               ))}
           <ol className="grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
             {legal.map((a, k) => (
-              <li key={k}>
+              <li key={k} className="flex gap-1">
                 <button type="button" onClick={() => play(a)} className="w-full border-2 border-[#f3973a]/50 bg-[#17203a] px-2 py-1 text-left text-xs text-[#f4ead2] hover:border-[#8bd448]">
                   {labels[k]}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Rules answer: ${labels[k]}`}
+                  aria-pressed={askedAt === k}
+                  title="What happens, and why"
+                  onClick={() => setAsked(askedAt === k ? null : labels[k]!)}
+                  className={`shrink-0 border-2 px-2 text-xs ${askedAt === k ? "border-[#06120d] bg-[#8bd448] text-[#06120d]" : "border-[#f3973a]/50 bg-[#17203a] text-[#f4ead2] hover:border-[#8bd448]"}`}
+                >
+                  ?
                 </button>
               </li>
             ))}
@@ -701,6 +718,23 @@ export function Sandbox() {
               <p className="text-xs text-muted">Play an action above: each one shows here with what it did (dice, damage, KOs, card lines).</p>
             )}
           </div>
+        </Panel>
+        <Panel title="Table companion">
+          <Companion
+            state={s}
+            onPlay={play}
+            onAsk={(a) => {
+              const k = legal.findIndex((x) => sameAction(x, a));
+              if (k >= 0) setAsked(labels[k]!);
+            }}
+          />
+        </Panel>
+        <Panel title="Rules answer">
+          {askedAt >= 0 ? (
+            <RulesAnswer state={s} action={legal[askedAt]!} />
+          ) : (
+            <p className="text-xs text-muted">Press ? beside an action: the engine plays it out on a copy of this board and says what happens, what it assumed, and the card lines, rulebook terms and owner rulings it rests on.</p>
+          )}
         </Panel>
       </main>
 

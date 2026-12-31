@@ -10,7 +10,7 @@
  *
  * A view is for reading. It is not a state to play on: `Kernel.apply` needs the whole state.
  */
-import { logLine } from "./query.ts";
+import { logCount, logLine } from "./query.ts";
 import type { GameState, Pending } from "./types.ts";
 
 /** The id a view puts where a card is face down. `card(HIDDEN)` is a virtual "Face-down card". */
@@ -55,6 +55,16 @@ export function view(s: GameState, who: 0 | 1): GameState {
 /** The log as `reader` may read it (`null`: everything, for the sandbox and the debug screen). */
 export function logFor(s: GameState, reader: 0 | 1 | null): string[] {
   return s.log.map((l) => logLine(l, reader));
+}
+
+/**
+ * The lines logged since the count stood at `since` (a `logCount` taken earlier), as `reader` may read them. The log
+ * holds only its last 80 lines, so "what is new" is counted, never read off the log's length (audit 2026-12-21: the
+ * online server and the sandbox did, and lost every line after the 80th). More than 80 new lines: the last 80.
+ */
+export function logSince(s: GameState, since: number, reader: 0 | 1 | null): string[] {
+  const added = Math.max(0, Math.min(logCount(s) - since, s.log.length));
+  return added ? s.log.slice(s.log.length - added).map((l) => logLine(l, reader)) : [];
 }
 
 /** The last `n` lines of the log as `reader` may read it: for screens that show only the end, without reading the whole match. */

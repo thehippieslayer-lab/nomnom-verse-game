@@ -671,7 +671,10 @@ export type GameState = {
   nextInst: number;
   /** Ally you must Rest before acting with another. */
   activeAlly: string | null;
+  /** The last 80 lines (query.ts `log`). To find what an action added, use `logCount` (view.ts `logSince`), never its length. */
   log: string[];
+  /** Every line ever logged, counted: it keeps rising when `log` is full. Unset in a state saved before 2026-12-21. */
+  logCount?: number;
   winner: 0 | 1 | null;
   revealed: boolean;
   firstTurnDrawSkip: [boolean, boolean];

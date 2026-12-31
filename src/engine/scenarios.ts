@@ -9,9 +9,11 @@ import { AI_BOARDS } from "./aiboards.ts";
 export const SCENARIOS: Scenario[] = [
   {
     name: "One blow from the end",
-    about: "The far Party's last Champion is at 1 heart beside Zoe: an Attack wipes the Party and ends the match (to see the game over screen).",
-    A: { party: [{ card: "Zoe Branch", id: "zoe", at: "B S1" }] },
-    B: { party: [{ card: "Amos Saurus", id: "amos", at: "B S1", damage: 7 }] },
+    about: "B's last Party member, Amos Saurus, has pushed into A S1 at 1 heart, where A's Nomkey stands in its own Sector: on A's Nomster phase one Attack wipes B's Party and ends the match (to see the game over screen). The two Parties walk separate lanes, so the blow is a Nomster's (rulebook p.9: A's Nomsters stand in A's Sectors on the lane B's Party walks).",
+    turn: "A",
+    phase: "nomster",
+    A: { party: [{ card: "Zoe Branch", id: "zoe" }], nomsters: [{ card: "Nomkey", id: "nomkey", at: "A S1" }] },
+    B: { party: [{ card: "Amos Saurus", id: "amos", at: "A S1", damage: 7 }] },
   },
   {
     name: "Volley from Above against a raised shield",
@@ -84,6 +86,12 @@ export const SCENARIOS: Scenario[] = [
     dice: [6],
     A: { party: [{ card: "Zoe Branch", id: "zoe", at: "B S1", gear: ["Ralph's Arm", "Chef's Knife", "Med-kit"] }] },
     B: { party: [{ card: "Amos Saurus", id: "amos" }], nomsters: [{ card: "Light Marin", id: "marin", at: "B S1" }] },
+  },
+  {
+    name: "Zoe geared in the Grove of Silence",
+    about: "Grove of Silence (119): Disable Artifacts and Mods while Local. A Sector rule, not a timed effect: it holds while the card stands there.",
+    A: { party: [{ card: "Zoe Branch", id: "zoe", at: "B S1", damage: 1, gear: ["Ralph's Arm", "Chef's Knife"] }, { card: "Vincen", id: "vincen", at: "B S2", gear: ["Chef's Knife"] }] },
+    B: { party: [{ card: "Amos Saurus", id: "amos" }], sectors: ["Grove of Silence", "Hunger's Edge Lumber Co.", "Lightning Jaw Chasm", "Rain Master's Canopy", "Hush Street Alley"] },
   },
   {
     name: "Smandergeist Reflects and Respawns",

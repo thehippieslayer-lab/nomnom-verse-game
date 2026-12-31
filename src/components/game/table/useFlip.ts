@@ -10,6 +10,8 @@ const SLIDE_MS = 380;
 
 export function useFlip(container: React.RefObject<HTMLElement | null>, dep: unknown, enabled: boolean) {
   const last = useRef(new Map<string, { left: number; top: number }>());
+  /** The board's own width when the places were last measured. */
+  const lastWidth = useRef(0);
   useLayoutEffect(() => {
     const root = container.current;
     if (!root) return;
@@ -27,7 +29,11 @@ export function useFlip(container: React.RefObject<HTMLElement | null>, dep: unk
       for (let e: HTMLElement | null = el; e && e !== root; e = e.parentElement) if (e.classList.contains("rotate-180")) n++;
       return n % 2 ? -1 : 1;
     };
-    const seenBefore = last.current.size > 0;
+    // Places kept from a board of another size (the first fit to the window, a window resize) say nothing about where
+    // a card was: sliding from them threw every card across the board on the next action (found 2026-12-31 while
+    // placing a mark on a card that had not moved). Such a round only measures.
+    const seenBefore = last.current.size > 0 && lastWidth.current === root.offsetWidth;
+    lastWidth.current = root.offsetWidth;
     // Every write first, then every read: a write between two reads makes the browser lay out the whole board again
     // for each card (owner, 2026-12-07: "the game stutters if there are other tasks happening on my computer"; this
     // was about a hundred layouts an action, now one).
