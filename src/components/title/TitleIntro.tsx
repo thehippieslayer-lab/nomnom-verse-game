@@ -66,11 +66,13 @@ export function TitleIntro({ onDone }: { onDone: () => void }) {
     on(q(".nn-ti-sky"), [{ transform: "scale(1.04)" }, { transform: "scale(1)" }], CUES.build, CUES.hit - CUES.build, { fill: "forwards" });
     on(q(".nn-ti-cliffs"), [{ transform: "translateY(45%)" }, { transform: "translateY(0)" }], CUES.cliffs, 7, { easing: "cubic-bezier(.15,.8,.25,1)" });
     on(q(".nn-ti-credit"), [{ opacity: 0 }, { opacity: 1 }, { opacity: 1 }, { opacity: 0 }], CUES.sky + 1, 11);
-    root.querySelectorAll(".nn-ti-word").forEach((w, i) => on(w, [{ opacity: 0, transform: "translateY(18px) scale(.9)" }, { opacity: 1, transform: "none" }], CUES.line1 + i * 0.28, 0.35));
-    on(q(".nn-ti-line1"), [{ opacity: 1 }, { opacity: 0, transform: "translateY(-30px)" }], CUES.are - 0.25, 0.4);
-    on(q(".nn-ti-are"), [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1)" }], CUES.are, 0.4);
-    on(q(".nn-ti-are"), [{ transform: "scale(1)" }, { transform: "scale(1.25)" }], CUES.are + 0.4, CUES.ready - CUES.are - 0.4, { easing: "ease-in", fill: "forwards" });
-    on(q(".nn-ti-ready"), [{ opacity: 0, transform: "scale(2.4) rotate(-6deg)" }, { opacity: 1, transform: "scale(1) rotate(-3deg)" }], CUES.ready, 0.25, { easing: "cubic-bezier(.3,1.6,.5,1)" });
+    // Each word lands as it is sung: it is there by its cue, having started a tenth of a second before.
+    root.querySelectorAll(".nn-ti-word").forEach((w, i) => on(w, [{ opacity: 0, transform: "translateY(18px) scale(.9)" }, { opacity: 1, transform: "none" }], CUES.words[i]! - 0.1, 0.18));
+    on(q(".nn-ti-line1"), [{ opacity: 1 }, { opacity: 0, transform: "translateY(-30px)" }], CUES.lineOut, 0.5);
+    on(q(".nn-ti-are-w"), [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1)" }], CUES.are - 0.08, 0.16);
+    on(q(".nn-ti-you-w"), [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1)" }], CUES.you - 0.08, 0.16);
+    on(q(".nn-ti-are"), [{ transform: "scale(1)" }, { transform: "scale(1.12)" }], CUES.are, CUES.ready - CUES.are, { easing: "ease-in", fill: "forwards" });
+    on(q(".nn-ti-ready"), [{ opacity: 0, transform: "scale(2.4) rotate(-6deg)" }, { opacity: 1, transform: "scale(1) rotate(-3deg)" }], CUES.ready - 0.08, 0.22, { easing: "cubic-bezier(.3,1.6,.5,1)" });
     on(q(".nn-ti-lines2"), [{ opacity: 1 }, { opacity: 0, transform: "scale(1.6)" }], CUES.hit, 0.35, { easing: "ease-in" });
     on(q(".nn-ti-glow"), [{ opacity: 0, transform: "scale(.4)" }, { opacity: 0.9, transform: "scale(1.1)" }], CUES.build, CUES.hit - CUES.build, { easing: "ease-in" });
     on(q(".nn-ti-glow"), [{ opacity: 0.9 }, { opacity: 0.35 }], CUES.hit, 1.2, { fill: "forwards" });
@@ -140,13 +142,17 @@ export function TitleIntro({ onDone }: { onDone: () => void }) {
           <img className="nn-ti-logo" src="/title/logo.webp" alt="NomNom Verse" />
           <p className="nn-ti-line1 nn-shout">
             {LINE1.map((w, i) => (
-              <span key={i} className="nn-ti-word">
-                {w}{" "}
+              // NOM NOM: two pieces, one word (no gap between them).
+              <span key={i} className={`nn-ti-word ${w === "NOM" ? (LINE1[i + 1] === "NOM" ? "nn-ti-word-head" : "nn-ti-word-tail") : ""}`}>
+                {w}
+                {w === "NOM" && LINE1[i + 1] === "NOM" ? "" : " "}
               </span>
             ))}
           </p>
           <div className="nn-ti-lines2">
-            <p className="nn-ti-are nn-shout">ARE YOU...</p>
+            <p className="nn-ti-are nn-shout">
+              <span className="nn-ti-are-w">ARE</span> <span className="nn-ti-you-w">YOU...</span>
+            </p>
             <p className="nn-ti-ready nn-shout">READY?!</p>
           </div>
           <p className="nn-ti-credit nn-pixel">♪ "{MAIN_THEME.title}" · {MAIN_THEME.artist}</p>

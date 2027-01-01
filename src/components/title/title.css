@@ -76,10 +76,23 @@
   margin: 0 0.18em;
   opacity: 0;
 }
+.nn-ti-word-head {
+  margin-right: 0;
+}
+.nn-ti-word-tail {
+  margin-left: 0;
+}
+.nn-ti-are-w,
+.nn-ti-you-w {
+  display: inline-block;
+  opacity: 0;
+}
+.nn-ti-ready {
+  opacity: 0;
+}
 .nn-ti-are,
 .nn-ti-ready {
   margin: 0;
-  opacity: 0;
   color: #fff6e6;
   text-shadow: 0 4px 0 #2a1033, 0 0 22px rgba(40, 10, 60, 0.6);
 }
