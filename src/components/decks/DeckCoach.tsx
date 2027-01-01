@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useMemo } from "react";
 
 function Source({ s }: { s: CoachSource }) {
-  const text = s.kind === "rule" ? (/^p\d\d$/.test(s.ref) ? `rulebook ${s.ref}` : s.ref) : s.kind === "owner" ? `owner, ${s.ref}` : "Claude's reading, not ruled on";
+  const text = s.kind === "rule" ? (/^p\d\d$/.test(s.ref) ? `rulebook ${s.ref}` : s.ref) : s.kind === "owner" ? `owner, ${s.ref}` : "the coach's reading, not ruled on";
   return <span className={`ml-1 text-[11px] ${s.kind === "reading" ? "text-[#f2c47a]" : "text-muted"}`}>({text})</span>;
 }
 

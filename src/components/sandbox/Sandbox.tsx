@@ -16,17 +16,15 @@ import {
   place,
   settleBoard,
   toScene,
-  toTest,
-  TEST_IMPORTS,
   type Zone,
 } from "@/engine/sandbox";
 import { buildScenario, checkBoard, type Scenario } from "@/engine/scenario";
+import { DEV_TOOLS } from "@/edition";
 import { SCENARIOS } from "@/engine/scenarios";
 import { explain, stat, total } from "@/engine/stats";
 import type { GameAction, GameState, GearRole, Inst, Phase, StatKey } from "@/engine/types";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { RowBoard } from "@/components/game/RowBoard";
-import { LayoutEditor } from "./LayoutEditor";
 import { RulesAnswer } from "./RulesAnswer";
 import { Companion } from "./Companion";
 import { sameAction } from "@/engine/actions";
@@ -35,7 +33,7 @@ import { fxFor, type Fx } from "@/components/game/table/useMatch";
 import { useFlip } from "@/components/game/table/useFlip";
 
 /** The board as it was set up, the actions played on it since, and where play stands now. */
-type Run = { start: GameState; actions: GameAction[]; state: GameState };
+export type Run = { start: GameState; actions: GameAction[]; state: GameState };
 
 const KEY = "nomnom.sandbox.v1";
 const PHASES: Phase[] = ["start", "waking", "party", "nomster", "last_call", "end"];
@@ -153,7 +151,7 @@ type Step = { did: string; lines: string[] };
  * changes"): the board as set up, every action played on it, what each did, what the tester says went wrong and what
  * the face or ruling says should happen, and the same run as a ready-made test. "import" loads one back.
  */
-type BugReport = {
+export type BugReport = {
   kind: "nomnom-sandbox-bug";
   version: 1;
   date: string;
@@ -192,7 +190,7 @@ function Check({ label, value, onChange }: { label: string; value: boolean; onCh
   );
 }
 
-function Small({ children, onClick, active = false, disabled = false, title }: { children: React.ReactNode; onClick: () => void; active?: boolean; disabled?: boolean; title?: string }) {
+export function Small({ children, onClick, active = false, disabled = false, title }: { children: React.ReactNode; onClick: () => void; active?: boolean; disabled?: boolean; title?: string }) {
   return (
     <button
       type="button"
@@ -206,7 +204,7 @@ function Small({ children, onClick, active = false, disabled = false, title }: {
   );
 }
 
-function Panel({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+export function Panel({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <section className="nn-panel p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -218,7 +216,24 @@ function Panel({ title, children, right }: { title: string; children: React.Reac
   );
 }
 
-export function Sandbox() {
+/** The dev edition's own parts of the sandbox, handed in by the page that has them (routes/sandbox.tsx): the public
+ *  Companion page (routes/companion.tsx) hands in none, and a release leaves their files out. */
+export type SandboxDev = { LayoutEditor: ComponentType<{ state: GameState }>; BugReport: ComponentType<SandboxDevCtx>; AsTest: ComponentType<SandboxDevCtx> };
+/** What the dev parts read from the sandbox they sit in. */
+export type SandboxDevCtx = {
+  run: Run;
+  steps: Step[];
+  labels: string[];
+  scenarioName: string;
+  wrong: string;
+  setWrong: (v: string) => void;
+  expected: string;
+  setExpected: (v: string) => void;
+  setNote: (v: string) => void;
+  setOut: (v: { title: string; text: string } | null) => void;
+};
+
+export function Sandbox({ dev }: { dev?: SandboxDev }) {
   // The layout editor (owner, 2026-12-14: "move, edit, and resize any of the boxes by hand"), open on request.
   const [editLayout, setEditLayout] = useState(false);
   const [run, setRun] = useState<Run>(fresh);
@@ -232,7 +247,6 @@ export function Sandbox() {
   const [note, setNote] = useState("");
   const [dice, setDice] = useState("");
   const [out, setOut] = useState<{ title: string; text: string } | null>(null);
-  const [testName, setTestName] = useState("");
   const s = run.state;
   // The board as the table draws it, with the same effects as each action plays (owner, 2026-12-07: does the sandbox
   // have "all the same visual effects the main board does?"; 2026-12-10: match them).
@@ -443,6 +457,7 @@ export function Sandbox() {
     }
   };
 
+  const devCtx: SandboxDevCtx = { run, steps, labels, scenarioName, wrong, setWrong, expected, setExpected, setNote, setOut };
   return (
     <div className="grid gap-3 p-3 xl:grid-cols-[220px_minmax(0,1fr)_280px]">
       {/* The card picker. */}
@@ -565,9 +580,9 @@ export function Sandbox() {
           </FitWidth>
         </Panel>
 
-        <Panel title="Layout editor" right={<button type="button" className="rounded border border-line px-2 py-0.5 text-xs hover:border-[#f3973a]" onClick={() => setEditLayout((v) => !v)}>{editLayout ? "Close" : "Open"}</button>}>
-          {editLayout ? <LayoutEditor state={s} /> : <p className="text-xs text-muted">Move, resize and type the numbers of any box on the board or the screen, then export the layout for Claude (owner, 2026-12-14).</p>}
-        </Panel>
+        {DEV_TOOLS && dev && <Panel title="Layout editor" right={<button type="button" className="rounded border border-line px-2 py-0.5 text-xs hover:border-[#f3973a]" onClick={() => setEditLayout((v) => !v)}>{editLayout ? "Close" : "Open"}</button>}>
+          {editLayout ? <dev.LayoutEditor state={s} /> : <p className="text-xs text-muted">Move, resize and type the numbers of any box on the board or the screen, then export the layout as a file.</p>}
+        </Panel>}
 
         <Panel title="On the table" right={<span className="text-xs text-muted">the board as /play draws it, with its effects</span>}>
           {/* The board in one row, as /play draws it (owner, 2026-12-14), A along the bottom. */}
@@ -740,40 +755,46 @@ export function Sandbox() {
 
       {/* The turn, the dice, the selected card, and export. */}
       <aside aria-label="Turn, scenario and reports" className="flex flex-col gap-3">
-        <Panel title="Scenario">
-          <select
-            aria-label="Load a scenario"
-            value=""
-            onChange={(e) => {
-              const sc = SCENARIOS.find((x) => x.name === e.target.value);
-              if (sc) loadScenario(sc);
-            }}
-            className="w-full rounded-[6px] border border-line bg-bg px-2 py-1.5 text-xs"
-          >
-            <option value="">Load a scenario ({SCENARIOS.length})</option>
-            {SCENARIOS.map((sc) => (
-              <option key={sc.name} value={sc.name}>
-                {sc.name}
-              </option>
-            ))}
-          </select>
-          {about && <p className="mt-2 text-xs text-muted">{about}</p>}
-          <div className="mt-2 flex flex-wrap gap-1">
-            <Small
-              onClick={() => {
-                const text = prompt('Paste a scenario: {"name": "...", "A": {"party": [{"card": "Ralph Branch", "at": "B S1"}]}, "B": {...}}');
-                if (!text) return;
-                try {
-                  loadScenario(JSON.parse(text) as Scenario);
-                } catch {
-                  setNote("that is not JSON");
-                }
+        {/* The scenario library is the test boards, written for testing (their notes say who found what and when):
+            the dev edition's. The public Companion page keeps the board check alone. */}
+        <Panel title={DEV_TOOLS && dev ? "Scenario" : "Board check"}>
+          {DEV_TOOLS && dev && (
+            <>
+            <select
+              aria-label="Load a scenario"
+              value=""
+              onChange={(e) => {
+                const sc = SCENARIOS.find((x) => x.name === e.target.value);
+                if (sc) loadScenario(sc);
               }}
+              className="w-full rounded-[6px] border border-line bg-bg px-2 py-1.5 text-xs"
             >
-              paste scenario
-            </Small>
-          </div>
-          <p className="mt-2 text-[10px] uppercase text-muted">board check</p>
+              <option value="">Load a scenario ({SCENARIOS.length})</option>
+              {SCENARIOS.map((sc) => (
+                <option key={sc.name} value={sc.name}>
+                  {sc.name}
+                </option>
+              ))}
+            </select>
+            {about && <p className="mt-2 text-xs text-muted">{about}</p>}
+            <div className="mt-2 flex flex-wrap gap-1">
+              <Small
+                onClick={() => {
+                  const text = prompt('Paste a scenario: {"name": "...", "A": {"party": [{"card": "Ralph Branch", "at": "B S1"}]}, "B": {...}}');
+                  if (!text) return;
+                  try {
+                    loadScenario(JSON.parse(text) as Scenario);
+                  } catch {
+                    setNote("that is not JSON");
+                  }
+                }}
+              >
+                paste scenario
+              </Small>
+            </div>
+              <p className="mt-2 text-[10px] uppercase text-muted">board check</p>
+            </>
+          )}
           {problems.length === 0 && <p className="text-xs text-emerald-400">Legal board.</p>}
           <ul className="space-y-0.5">
             {problems.map((p, k) => (
@@ -916,49 +937,7 @@ export function Sandbox() {
           )}
         </Panel>
 
-        <Panel title="Report a bug">
-          <p className="mb-2 text-xs text-muted">Set up the board, play up to where it goes wrong, then say what happened and what should have. The report holds the board, every move and what each did, and a ready test.</p>
-          <label className="mb-1 block text-xs">
-            What went wrong?
-            <textarea value={wrong} onChange={(e) => setWrong(e.target.value)} rows={2} className="mt-0.5 block w-full border-2 border-[#f3973a]/70 bg-[#0f1730] p-1 text-xs text-[#f4ead2]" />
-          </label>
-          <label className="mb-2 block text-xs">
-            What should happen? (the face line or ruling)
-            <textarea value={expected} onChange={(e) => setExpected(e.target.value)} rows={2} className="mt-0.5 block w-full border-2 border-[#f3973a]/70 bg-[#0f1730] p-1 text-xs text-[#f4ead2]" />
-          </label>
-          <div className="flex flex-wrap gap-1">
-            <Small
-              disabled={!wrong.trim()}
-              onClick={() => {
-                const report: BugReport = {
-                  kind: "nomnom-sandbox-bug",
-                  version: 1,
-                  date: new Date().toISOString(),
-                  wrong: wrong.trim(),
-                  expected: expected.trim(),
-                  scenario: scenarioName,
-                  start: toScene(run.start),
-                  actions: run.actions,
-                  steps,
-                  legalNow: labels,
-                  test: `${TEST_IMPORTS}\n\n${toTest(run.start, run.actions, (expected.trim() || wrong.trim()).slice(0, 80))}\n`,
-                };
-                const text = JSON.stringify(report, null, 1);
-                const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = `nomnom-bug-${report.date.slice(0, 19).replace(/[:T]/g, "-")}.json`;
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 2000);
-                void navigator.clipboard?.writeText(text).catch(() => undefined);
-                setNote("bug report saved as a file (and copied): send it to Claude to fix");
-              }}
-            >
-              save bug report
-            </Small>
-            <Small onClick={() => (setWrong(""), setExpected(""))}>clear</Small>
-          </div>
-        </Panel>
+        {DEV_TOOLS && dev && <dev.BugReport {...devCtx} />}
 
         <Panel title="Save and share">
           <div className="flex flex-wrap gap-1">
@@ -988,10 +967,7 @@ export function Sandbox() {
             </label>
             <Small onClick={() => (push(fresh()), setSel(null))}>empty board</Small>
           </div>
-          <div className="mt-2 flex gap-1">
-            <input aria-label="Test name" value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="test name: the face line it proves" className="min-w-0 flex-1 border-2 border-[#f3973a]/70 bg-[#0f1730] px-2 py-0.5 text-xs text-[#f4ead2]" />
-            <Small onClick={() => setOut({ title: "Test (src/engine/*.test.ts)", text: `${TEST_IMPORTS}\n\n${toTest(run.start, run.actions, testName || undefined)}\n` })}>as test</Small>
-          </div>
+          {DEV_TOOLS && dev && <dev.AsTest {...devCtx} />}
         </Panel>
 
         {out && (

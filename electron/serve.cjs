@@ -58,10 +58,19 @@ function handler(WEB) {
   };
 }
 
-function serve(WEB) {
+/**
+ * `port`: the port to ask for first. A page's saved data (decks, settings, a match in progress) belongs to its address,
+ * port included, so an app that took any free port each time came back to empty storage at every start (found
+ * 2026-12-31). The app asks for its own fixed port and takes any free one only if that is in use.
+ */
+function serve(WEB, port = 0) {
   return new Promise((resolve) => {
     const server = http.createServer(handler(WEB));
-    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+    server.once("error", () => {
+      const spare = http.createServer(handler(WEB));
+      spare.listen(0, "127.0.0.1", () => resolve(spare.address().port));
+    });
+    server.listen(port, "127.0.0.1", () => resolve(server.address().port));
   });
 }
 

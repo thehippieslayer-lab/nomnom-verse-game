@@ -34,10 +34,10 @@ uninstall the app and install the newest one fresh.
   a short code. Every starter deck is included. A deck coach reads the deck you are building and says what it is short
   of.
 - **Replays.** Watch a finished match again on a dungeon map with animated pixel characters, and save it as a video.
-- **The Sandbox.** Put any card anywhere, set the dice, play legal actions and read what each one did; save a bug report
-  with a ready-made test. Ask what an action would do before you take it: the rules answer plays it out on a copy and
-  shows the card lines, rule terms and rulebook pages behind the result. A table companion keeps track of a game played
-  with the paper cards.
+- **The Table Companion.** Playing with the paper cards? Set the board up as it stands on your table (any card
+  anywhere, damage, levels, the dice) and ask what to play: the AI answers for whoever decides now, with its reasons.
+  Ask what a move would do before you make it: the rules answer plays it out on a copy and shows the card lines, rule
+  terms and rulebook pages behind the result.
 - **A match is kept.** Close the game or reload the page in the middle of a match and it is there when you come back.
 - **The Lore codex.** The heroes, Nomsters and places of the NomNom Verse.
 - **Music.** The real NomNom main theme by **Can1Live** opens the title screen. Every Sector has its own chiptune song,
@@ -75,7 +75,7 @@ Every control can be changed under **Controls** on the title screen or **Menu** 
   <img src="screenshots/lore.jpg" alt="The Lore codex" width="49%">
 </p>
 
-![The Sandbox: place any card anywhere, play it by the rules, and see it on the table as a match draws it](screenshots/sandbox.jpg)
+![The Table Companion: set up a board from a paper game, ask what to play and what a move would do](screenshots/companion.jpg)
 
 ## Build it
 

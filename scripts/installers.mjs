@@ -14,6 +14,7 @@
 // scripts/publish-installers.mjs when the owner says.
 import { execSync } from "node:child_process";
 import { readdirSync, rmSync } from "node:fs";
+import { isDevEdition, editionNames } from "./desktop-ids.mjs";
 import { artifactArg } from "./installer-args.mjs";
 
 const args = process.argv.slice(2);
@@ -25,9 +26,15 @@ const version = `0.1.${built}`;
 const label = `${now.slice(0, 10)}_${now.slice(11, 16).replace(":", "")}`; // 2026-12-09_1307
 const run = (cmd, env = {}) => execSync(cmd, { stdio: "inherit", env: { ...process.env, ...env } });
 
-console.log(`installers: version ${version} (${label} UTC)`);
+// The edition this tree builds (src/edition.ts): in the dev repository the dev edition, its own app beside the public
+// one (its own id, name, shortcut and program name), so the owner can have both installed for testing.
+const dev = isDevEdition();
+const names = editionNames(dev);
+const q = process.platform === "win32" ? '"' : "'";
+const identity = dev ? ` ${q}-c.appId=${names.appId}${q} ${q}-c.productName=${names.product}${q} ${q}-c.nsis.shortcutName=${names.product}${q} ${q}-c.linux.executableName=${names.exe}${q}` : "";
+console.log(`installers: ${dev ? "the DEV edition (with the dev tools; never published)" : "the public edition"}, version ${version} (${label} UTC)`);
 rmSync("release", { recursive: true, force: true });
 run("node scripts/desktop-build.mjs", { NN_VERSION: version });
-if (only !== "win") run(`npx electron-builder --linux deb --publish never ${artifactArg("deb", `NomNom-Verse-Ubuntu-${label}`)}`);
-if (only !== "linux") run(`npx electron-builder --win nsis --publish never ${artifactArg("nsis", `NomNom-Verse-Setup-${label}`)}`);
+if (only !== "win") run(`npx electron-builder --linux deb --publish never ${artifactArg("deb", `${names.ubuntu}-${label}`)}${identity}`);
+if (only !== "linux") run(`npx electron-builder --win nsis --publish never ${artifactArg("nsis", `${names.setup}-${label}`)}${identity}`);
 console.log("installers: in release/\n  " + readdirSync("release").filter((f) => !f.endsWith("-unpacked") && f !== "builder-debug.yml").join("\n  "));

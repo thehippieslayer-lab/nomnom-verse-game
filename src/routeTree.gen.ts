@@ -10,7 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AiLogsRouteImport } from './routes/ai-logs'
+import { Route as CompanionRouteImport } from './routes/companion'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as DecksRouteImport } from './routes/decks'
 import { Route as ExportRouteImport } from './routes/export'
@@ -19,17 +19,15 @@ import { Route as OnlineRouteImport } from './routes/online'
 import { Route as PlayRouteImport } from './routes/play'
 import { Route as ReplayRouteImport } from './routes/replay'
 import { Route as RulesRouteImport } from './routes/rules'
-import { Route as SandboxRouteImport } from './routes/sandbox'
-import { Route as TrainRouteImport } from './routes/train'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AiLogsRoute = AiLogsRouteImport.update({
-  id: '/ai-logs',
-  path: '/ai-logs',
+const CompanionRoute = CompanionRouteImport.update({
+  id: '/companion',
+  path: '/companion',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditsRoute = CreditsRouteImport.update({
@@ -72,20 +70,10 @@ const RulesRoute = RulesRouteImport.update({
   path: '/rules',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SandboxRoute = SandboxRouteImport.update({
-  id: '/sandbox',
-  path: '/sandbox',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TrainRoute = TrainRouteImport.update({
-  id: '/train',
-  path: '/train',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/ai-logs': typeof AiLogsRoute
+  '/companion': typeof CompanionRoute
   '/credits': typeof CreditsRoute
   '/decks': typeof DecksRoute
   '/export': typeof ExportRoute
@@ -94,12 +82,10 @@ export interface FileRoutesByFullPath {
   '/play': typeof PlayRoute
   '/replay': typeof ReplayRoute
   '/rules': typeof RulesRoute
-  '/sandbox': typeof SandboxRoute
-  '/train': typeof TrainRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/ai-logs': typeof AiLogsRoute
+  '/companion': typeof CompanionRoute
   '/credits': typeof CreditsRoute
   '/decks': typeof DecksRoute
   '/export': typeof ExportRoute
@@ -108,13 +94,11 @@ export interface FileRoutesByTo {
   '/play': typeof PlayRoute
   '/replay': typeof ReplayRoute
   '/rules': typeof RulesRoute
-  '/sandbox': typeof SandboxRoute
-  '/train': typeof TrainRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/ai-logs': typeof AiLogsRoute
+  '/companion': typeof CompanionRoute
   '/credits': typeof CreditsRoute
   '/decks': typeof DecksRoute
   '/export': typeof ExportRoute
@@ -123,14 +107,12 @@ export interface FileRoutesById {
   '/play': typeof PlayRoute
   '/replay': typeof ReplayRoute
   '/rules': typeof RulesRoute
-  '/sandbox': typeof SandboxRoute
-  '/train': typeof TrainRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/ai-logs'
+    | '/companion'
     | '/credits'
     | '/decks'
     | '/export'
@@ -139,12 +121,10 @@ export interface FileRouteTypes {
     | '/play'
     | '/replay'
     | '/rules'
-    | '/sandbox'
-    | '/train'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/ai-logs'
+    | '/companion'
     | '/credits'
     | '/decks'
     | '/export'
@@ -153,12 +133,10 @@ export interface FileRouteTypes {
     | '/play'
     | '/replay'
     | '/rules'
-    | '/sandbox'
-    | '/train'
   id:
     | '__root__'
     | '/'
-    | '/ai-logs'
+    | '/companion'
     | '/credits'
     | '/decks'
     | '/export'
@@ -167,13 +145,11 @@ export interface FileRouteTypes {
     | '/play'
     | '/replay'
     | '/rules'
-    | '/sandbox'
-    | '/train'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AiLogsRoute: typeof AiLogsRoute
+  CompanionRoute: typeof CompanionRoute
   CreditsRoute: typeof CreditsRoute
   DecksRoute: typeof DecksRoute
   ExportRoute: typeof ExportRoute
@@ -182,8 +158,6 @@ export interface RootRouteChildren {
   PlayRoute: typeof PlayRoute
   ReplayRoute: typeof ReplayRoute
   RulesRoute: typeof RulesRoute
-  SandboxRoute: typeof SandboxRoute
-  TrainRoute: typeof TrainRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -195,11 +169,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ai-logs': {
-      id: '/ai-logs'
-      path: '/ai-logs'
-      fullPath: '/ai-logs'
-      preLoaderRoute: typeof AiLogsRouteImport
+    '/companion': {
+      id: '/companion'
+      path: '/companion'
+      fullPath: '/companion'
+      preLoaderRoute: typeof CompanionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/credits': {
@@ -258,26 +232,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RulesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sandbox': {
-      id: '/sandbox'
-      path: '/sandbox'
-      fullPath: '/sandbox'
-      preLoaderRoute: typeof SandboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/train': {
-      id: '/train'
-      path: '/train'
-      fullPath: '/train'
-      preLoaderRoute: typeof TrainRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AiLogsRoute: AiLogsRoute,
+  CompanionRoute: CompanionRoute,
   CreditsRoute: CreditsRoute,
   DecksRoute: DecksRoute,
   ExportRoute: ExportRoute,
@@ -286,8 +246,6 @@ const rootRouteChildren: RootRouteChildren = {
   PlayRoute: PlayRoute,
   ReplayRoute: ReplayRoute,
   RulesRoute: RulesRoute,
-  SandboxRoute: SandboxRoute,
-  TrainRoute: TrainRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

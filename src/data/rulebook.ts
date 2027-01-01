@@ -231,5 +231,9 @@ export const STRATEGY: { date: string | null; text: string }[] = [
   {
     "date": "2026-12-21",
     "text": "The deck coach's advice is told to the player, not written as instructions to the AI: 'clean up advice so it's not instructions to the ai'."
+  },
+  {
+    "date": "2026-12-31",
+    "text": "Public edition: the Sandbox (with bug reports and the layout editor), Train the AI, the AI logs page and the AI LOG tab are dev tools and are not in it. The Debug console and FPS counter stay. The rules answer and the table companion are public, on their own page."
   }
 ];

@@ -79,7 +79,11 @@ export default defineConfig(({ command, isPreview }) => ({
             // release has, and one not in the list below: the page at this address gets no file of its own.
             spa: { enabled: true, maskPath: "/lore" },
             // Each page pre-rendered to its own file, so it hydrates against its own HTML.
-            pages: ["/", "/play", "/decks", "/replay", "/credits", "/online", "/train", "/sandbox", "/rules", "/ai-logs", "/export"].map((path) => ({ path, prerender: { enabled: true } })),
+            // Only pages this tree has: a release leaves the dev tools' pages out (scripts/release.mjs SKIP), and a
+            // page named here without its file stops the build (as /debug did on 2026-12-31).
+            pages: ["/", "/play", "/decks", "/replay", "/credits", "/online", "/companion", "/train", "/sandbox", "/rules", "/ai-logs", "/export"]
+              .filter((path) => path === "/" || existsSync(`src/routes${path}.tsx`))
+              .map((path) => ({ path, prerender: { enabled: true } })),
           }
         : {},
     ), ...(!desktop && (command === "build" || isPreview) ? [nitro({ preset: "vercel" })] : []), viteReact()],

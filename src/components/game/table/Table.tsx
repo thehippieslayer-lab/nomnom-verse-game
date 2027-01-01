@@ -47,6 +47,7 @@ import { useFlip } from "./useFlip";
 import { downloadMatch, keepMatch, matchRecord } from "@/data/matches";
 import { GameOver } from "./GameOver";
 import { addTrainingGame } from "@/data/training";
+import { DEV_TOOLS } from "@/edition";
 import { STAGE_NAME, markLesson, type Coach } from "./tutorial";
 import "./retro.css";
 import { Popup } from "@/components/ui/Popup";
@@ -201,7 +202,8 @@ export function Table({
   // Training (owner, 2026-12-04): a match against the AI is kept to learn from when it ends; the person's seat teaches.
   const [recorded, setRecorded] = useState(false);
   useEffect(() => {
-    if (state.winner === null || remote || recorded || coach) return;
+    // Kept only where there is a Train page to use it (the dev edition, src/edition.ts).
+    if (!DEV_TOOLS || state.winner === null || remote || recorded || coach) return;
     const seats: (0 | 1)[] = hotseat ? [0, 1] : [HUMAN];
     setRecorded(addTrainingGame(m.start, m.history, seats, `${state.players[0]!.name} v ${state.players[1]!.name}, turn ${state.turn}`));
   }, [state.winner]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -858,7 +860,7 @@ export function Table({
       keepMatch(r);
       downloadMatch(r);
       // Also kept to train the AI from (the person's seat teaches; at one screen, both).
-      addTrainingGame(m.start, m.history, hotseat ? [0, 1] : [HUMAN], r.title);
+      if (DEV_TOOLS) addTrainingGame(m.start, m.history, hotseat ? [0, 1] : [HUMAN], r.title);
     },
     debug: () => setDebug((v) => !v),
     newGame: onNewGame,
@@ -1228,7 +1230,7 @@ export function Table({
               {state.winner === HUMAN && <p className="nn-pixel nn-neon-acid mt-1 !text-[11px]">YOU WIN!</p>}
               {state.winner !== HUMAN && <p className="mt-1 text-sm">{state.players[state.winner]!.name} wins.</p>}
               <p className="mt-1 text-xs text-muted">{logTail(state, HUMAN, 1)[0]}</p>
-              {recorded && (
+              {DEV_TOOLS && recorded && (
                 <p className="mt-1 text-[11px] text-[#8bd448]">
                   Kept for training the AI (<a href="/train" className="underline">Train</a>).
                 </p>
@@ -1250,7 +1252,7 @@ export function Table({
                   ["play", "Play"],
                   ["log", "Full log"],
                   ["genes", view.stage && view.stage < 3 ? "Rules" : "Genes"],
-                  ...(!hotseat && !remote ? ([["ai", "AI log"]] as const) : []),
+                  ...(DEV_TOOLS && !hotseat && !remote ? ([["ai", "AI log"]] as const) : []),
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -1264,7 +1266,7 @@ export function Table({
                   {label.toUpperCase()}
                 </button>
               ))}
-              {logMode === "ai" && ("aiLog" in m && m.aiLog.current) && (
+              {DEV_TOOLS && logMode === "ai" && ("aiLog" in m && m.aiLog.current) && (
                 <span className="ml-auto flex gap-2">
                   <button type="button" className="text-[10px] text-muted underline" onClick={() => { const l = "aiLog" in m ? m.aiLog.current : null; if (!l) return; downloadText(`nomnom-ai-log ${l.title}.md`, l.text()); }} title="Save this match's full AI log (every move, why, and the game's lines) as a text file">
                     Save
@@ -1287,7 +1289,7 @@ export function Table({
                   <GeneStrip inPlay={genesInPlay} lit={lit} />
                 )}
               </div>
-            ) : logMode === "ai" ? (
+            ) : DEV_TOOLS && logMode === "ai" ? (
               <ul className="min-h-0 flex-1 overflow-auto text-[13px]" aria-label="The AI's decisions and why">
                 {m.notes.length === 0 && <li className="py-1 text-muted">The AI's moves will show here, each with why it made it and what it passed over.</li>}
                 {[...m.notes].reverse().map((n, k) => (

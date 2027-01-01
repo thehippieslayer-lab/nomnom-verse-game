@@ -31,5 +31,17 @@ export function cardsId(web) {
   return sha(files.flatMap((f) => [path.relative(web, f).split(path.sep).join("/"), readFileSync(f)]));
 }
 
+/**
+ * Which edition this tree builds (src/edition.ts; owner, 2026-12-31): true in the dev repository, whose builds are the
+ * dev edition; false in a release, where scripts/release.mjs has written that file for the public edition.
+ */
+export const isDevEdition = (file = "src/edition.ts") => !/DEV_TOOLS: boolean = false/.test(readFileSync(file, "utf8"));
+
+/** The names an edition's installers and app go by. The dev edition is its own app, so both install side by side. */
+export const editionNames = (dev) =>
+  dev
+    ? { appId: "com.nomnomverse.desktop.dev", product: "NomNom Verse Dev", setup: "NomNom-Verse-Dev-Setup", ubuntu: "NomNom-Verse-Dev-Ubuntu", exe: "nomnom-verse-dev" }
+    : { appId: "com.nomnomverse.desktop", product: "NomNom Verse", setup: "NomNom-Verse-Setup", ubuntu: "NomNom-Verse-Ubuntu", exe: "nomnom-verse" };
+
 /** When this build was made, UTC, as it labels files: "2026-12-05_0041". */
 export const stamp = (d = new Date()) => d.toISOString().slice(0, 16).replace("T", "_").replace(":", "");

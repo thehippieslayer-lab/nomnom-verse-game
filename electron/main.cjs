@@ -37,11 +37,18 @@ let win = null;
 const BUILD = (() => {
   try {
     const p = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf8"));
-    return { built: p.nnBuilt ?? "", shell: p.nnShell ?? "", cards: p.nnCards ?? "" };
+    return { built: p.nnBuilt ?? "", shell: p.nnShell ?? "", cards: p.nnCards ?? "", dev: p.nnEdition === "dev" };
   } catch {
-    return { built: "", shell: "", cards: "" };
+    return { built: "", shell: "", cards: "", dev: false };
   }
 })();
+/**
+ * The two editions (owner, 2026-12-31): the public one, and the dev edition with the dev tools, which installs beside
+ * it as its own app with its own saved data and does not update itself. Each has its own local port, so both can be
+ * open at once and each keeps its own storage (electron/serve.cjs).
+ */
+const NAME = BUILD.dev ? "NomNom Verse Dev" : "NomNom Verse";
+const PORT = BUILD.dev ? 47871 : 47870;
 const patchRoot = () => path.join(app.getPath("userData"), "patch");
 let patch = null;
 
@@ -121,7 +128,7 @@ ipcMain.handle("nn:open-ai-logs", () => {
 });
 ipcMain.handle("nn:ai-logs-folder", () => aiLogsDir());
 
-const label = () => `NomNom Verse ${app.getVersion()}${patch ? ` (patch ${patch.manifest.built.slice(0, 10)})` : ""}${hosting ? ` · hosting on port ${hosting.port}` : ""}`;
+const label = () => `${NAME} ${app.getVersion()}${patch ? ` (patch ${patch.manifest.built.slice(0, 10)})` : ""}${hosting ? ` · hosting on port ${hosting.port}` : ""}`;
 function setStatus(text) {
   if (win && !win.isDestroyed()) win.setTitle(text ? `${label()} — ${text}` : label());
 }
@@ -139,7 +146,7 @@ let manual = false;
 
 function setUpUpdates() {
   const token = updateToken();
-  if (!app.isPackaged) return false;
+  if (BUILD.dev || !app.isPackaged) return false;
   autoUpdater.setFeedURL({ provider: "github", owner: OWNER, repo: REPO, ...(token ? { private: true, token } : {}) });
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -173,7 +180,7 @@ function setUpUpdates() {
 function checkNow() {
   manual = true;
   if (!setUpUpdates.done) {
-    dialog.showMessageBox(win, { type: "info", message: "Updates are not set up in this build.", detail: "It was built without an update token, or it is running from source." });
+    dialog.showMessageBox(win, { type: "info", message: "Updates are not set up in this build.", detail: BUILD.dev ? "The dev edition does not update itself: install a newer build by hand." : "It was built without an update token, or it is running from source." });
     manual = false;
     return;
   }
@@ -194,7 +201,7 @@ function menu() {
         ],
       },
       { label: "View", submenu: [{ role: "reload" }, { role: "togglefullscreen" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "toggleDevTools" }] },
-      { label: "Help", submenu: [{ label: "Check for updates", click: checkNow }, { label: "Open the AI logs folder", click: () => (fs.mkdirSync(aiLogsDir(), { recursive: true }), shell.openPath(aiLogsDir())) }, { label: "Credits", click: () => win?.loadURL(`${base}/credits`) }, { type: "separator" }, { label: "Install a patch…", click: installPatch }, { label: "Remove the patch", enabled: !!patch, click: removePatch }, { label: `Version ${app.getVersion()}, built ${patches.shown(BUILD.built)}`, enabled: false }, ...(patch ? [{ label: `Patched: ${patches.shown(patch.manifest.built)}`, enabled: false }] : [])] },
+      { label: "Help", submenu: [{ label: "Check for updates", click: checkNow }, ...(BUILD.dev ? [{ label: "Open the AI logs folder", click: () => (fs.mkdirSync(aiLogsDir(), { recursive: true }), shell.openPath(aiLogsDir())) }] : []), { label: "Credits", click: () => win?.loadURL(`${base}/credits`) }, { type: "separator" }, { label: "Install a patch…", click: installPatch }, { label: "Remove the patch", enabled: !!patch, click: removePatch }, { label: `Version ${app.getVersion()}, built ${patches.shown(BUILD.built)}`, enabled: false }, ...(patch ? [{ label: `Patched: ${patches.shown(patch.manifest.built)}`, enabled: false }] : [])] },
     ]),
   );
 }
@@ -260,7 +267,7 @@ async function start() {
   } catch {
     patch = null;
   }
-  const port = await serve(patch ? [patch.web, WEB] : WEB);
+  const port = await serve(patch ? [patch.web, WEB] : WEB, PORT);
   base = `http://127.0.0.1:${port}`;
   // Recording a replay as a video (owner, 2026-12-07: "save replays as videos that can be uploaded to youtube"): the
   // page asks to capture the screen, and the game's own window is given, nothing else on the computer.

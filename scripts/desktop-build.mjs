@@ -9,14 +9,19 @@
 import { execSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
-import { cardsId, shellId, stamp } from "./desktop-ids.mjs";
+import { cardsId, isDevEdition, shellId, stamp } from "./desktop-ids.mjs";
 
 const run = (cmd, env = {}) => execSync(cmd, { stdio: "inherit", env: { ...process.env, ...env } });
 const root = JSON.parse(readFileSync("package.json", "utf8"));
 // NN_VERSION: the version stamped on this build (scripts/installers.mjs gives each build its own, newer than the last).
 if (process.env.NN_VERSION) root.version = process.env.NN_VERSION;
 
-console.log("1/3 the game, as a single-page app");
+// Which edition this tree builds (src/edition.ts): the dev repository builds the dev edition, "NomNom Verse Dev", its
+// own app beside the public one and never updated by itself; a release (scripts/release.mjs) writes that file for the
+// public edition.
+const dev = isDevEdition();
+
+console.log(`1/3 the game, as a single-page app (${dev ? "the dev edition" : "the public edition"})`);
 rmSync("dist", { recursive: true, force: true });
 run("npx vite build", { NN_DESKTOP: "1" });
 
@@ -40,8 +45,9 @@ writeFileSync(
   "electron/app/package.json",
   JSON.stringify(
     {
-      name: "nomnom-verse",
-      productName: "NomNom Verse",
+      name: dev ? "nomnom-verse-dev" : "nomnom-verse",
+      productName: dev ? "NomNom Verse Dev" : "NomNom Verse",
+      nnEdition: dev ? "dev" : "public",
       version: root.version,
       description: root.description,
       author: root.author,
@@ -55,9 +61,9 @@ writeFileSync(
     2,
   ),
 );
-const token = process.env.NN_UPDATE_TOKEN?.trim();
+const token = dev ? "" : process.env.NN_UPDATE_TOKEN?.trim();
 if (token) writeFileSync("electron/app/update-token.json", JSON.stringify({ token }));
-console.log(`   version ${root.version}; updates ${token ? "on (token baked in)" : "off (no NN_UPDATE_TOKEN)"}`);
+console.log(`   version ${root.version}; updates ${dev ? "off (the dev edition never updates itself)" : token ? "on (token baked in)" : "off (no NN_UPDATE_TOKEN)"}`);
 
 if (process.argv.includes("--pack")) {
   console.log("3/3 packing for this machine");

@@ -7,6 +7,8 @@
  */
 import type { AiNote } from "@/engine/ai";
 
+import { DEV_TOOLS } from "../edition.ts";
+
 export type StoredLog = { id: string; title: string; savedAt: string; text: string };
 
 const KEY = "nn-ai-logs";
@@ -100,7 +102,8 @@ export class MatchLog {
   /** Keep it: a file in the desktop app, this device's storage in a browser. */
   save() {
     this.unsaved = 0;
-    if (!this.moves) return;
+    // Kept only where there is an AI logs page to read it (the dev edition, src/edition.ts).
+    if (!DEV_TOOLS || !this.moves) return;
     const text = this.text();
     const d = desktop();
     if (d?.saveAiLog) void d.saveAiLog(`${this.title}.md`, text).catch(() => undefined);

@@ -13,6 +13,7 @@ import { ControlsPanel } from "@/components/game/table/Controls";
 import { LESSONS, STAGE_NAME, lessonsDone } from "@/components/game/table/tutorial";
 import type { RulesStage } from "@/engine/types";
 import { createFileRoute } from "@tanstack/react-router";
+import { DEV_TOOLS } from "@/edition";
 import { useEffect, useMemo, useState } from "react";
 import { loadLive, replayLive, type LiveMatch } from "@/data/liveMatch";
 
@@ -274,10 +275,11 @@ function Title() {
         </div>
         <nav className="nn-linkplates flex flex-wrap justify-center gap-2" aria-label="More">
           <a href="/rules">RULES</a>
-          <a href="/train">TRAIN THE AI</a>
+          {DEV_TOOLS && <a href="/train">TRAIN THE AI</a>}
           <a href="/replay">REPLAYS</a>
           <a href="/lore">LORE</a>
-          <a href="/sandbox">SANDBOX</a>
+          <a href="/companion">COMPANION</a>
+          {DEV_TOOLS && <a href="/sandbox">SANDBOX</a>}
           <a href="/credits">CREDITS</a>
         </nav>
         <p className="self-center rounded-[3px] bg-[#04060d]/85 px-3 py-1 text-center text-[12px] text-muted">An unofficial fan table. NomNom Verse and its cards are Senpai Studio's.</p>
