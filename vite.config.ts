@@ -73,8 +73,11 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [scopeSave(), tailwindcss(), tanstackStart(
       desktop
         ? {
-            // The shell (for any other address) is the debug console's: "/" then gets its own pre-rendered file.
-            spa: { enabled: true, maskPath: "/debug" },
+            // The shell (for any other address) is drawn at the Lore page's address: "/" then gets its own
+            // pre-rendered file. It was /debug until 2026-12-31, when that page was left out of releases and the
+            // desktop build of the release stopped ("Failed to fetch /debug"). The address must be a page every
+            // release has, and one not in the list below: the page at this address gets no file of its own.
+            spa: { enabled: true, maskPath: "/lore" },
             // Each page pre-rendered to its own file, so it hydrates against its own HTML.
             pages: ["/", "/play", "/decks", "/replay", "/credits", "/online", "/train", "/sandbox", "/rules", "/ai-logs", "/export"].map((path) => ({ path, prerender: { enabled: true } })),
           }

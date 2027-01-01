@@ -153,4 +153,4 @@ Press Start 2P (CodeMan38) and VT323 (Peter Hull), both under the SIL Open Font 
 
 This digital table is an unofficial fan project.
 
-Last release: 2026-12-31.
+Last release: 2027-01-01.
